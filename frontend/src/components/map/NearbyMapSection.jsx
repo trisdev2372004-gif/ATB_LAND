@@ -14,10 +14,12 @@ import {
   ArrowUpRight,
   SlidersHorizontal,
   Sparkles,
+  RotateCcw,
 } from 'lucide-react';
 import { formatVND } from '../../lib/utils';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const RAW_API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
+const API_BASE = RAW_API_BASE.endsWith('/api') ? RAW_API_BASE : `${RAW_API_BASE}/api`;
 const DEFAULT_CENTER = { lat: 16.4637, lng: 107.5905 }; // Trung tâm TP Huế
 
 const CATEGORY_META = {
@@ -45,10 +47,11 @@ const CATEGORY_META = {
 
 function createPricePinIcon(place, isSelected = false) {
   const meta = CATEGORY_META[place.category] || CATEGORY_META.HOMESTAY;
+  const price = Number(place.price || 0);
   const shortPrice =
-    place.price >= 1000000
-      ? `${(place.price / 1000000).toFixed(1).replace('.0', '')}tr`
-      : `${Math.round(place.price / 1000)}k`;
+    price >= 1000000
+      ? `${(price / 1000000).toFixed(1).replace('.0', '')}tr`
+      : `${Math.round(price / 1000)}k`;
 
   return L.divIcon({
     className: 'custom-price-pin',
@@ -60,22 +63,23 @@ function createPricePinIcon(place, isSelected = false) {
         justify-content: center;
         background: ${isSelected ? '#0f172a' : '#ffffff'};
         color: ${isSelected ? '#ffffff' : '#0f172a'};
-        padding: 5px 10px;
+        padding: 4px 9px;
         border-radius: 9999px;
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 800;
         letter-spacing: -0.01em;
         white-space: nowrap;
-        box-shadow: ${isSelected
-        ? '0 10px 25px -5px rgba(15, 23, 42, 0.45), 0 0 0 3px rgba(13, 148, 136, 0.35)'
-        : '0 4px 12px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.08)'
-      };
-        transform: ${isSelected ? 'scale(1.14) translateY(-2px)' : 'scale(1)'};
+        box-shadow: ${
+          isSelected
+            ? '0 10px 25px -5px rgba(15, 23, 42, 0.45), 0 0 0 3px rgba(13, 148, 136, 0.35)'
+            : '0 4px 12px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.08)'
+        };
+        transform: ${isSelected ? 'scale(1.12) translateY(-2px)' : 'scale(1)'};
         transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
       ">
         <span style="
-          width: 7px;
-          height: 7px;
+          width: 6px;
+          height: 6px;
           border-radius: 9999px;
           background: ${meta.color};
           margin-right: 5px;
@@ -84,8 +88,8 @@ function createPricePinIcon(place, isSelected = false) {
         ${shortPrice}
       </div>
     `,
-    iconSize: [64, 30],
-    iconAnchor: [32, 15],
+    iconSize: [64, 28],
+    iconAnchor: [32, 14],
   });
 }
 
@@ -103,18 +107,27 @@ const userLocationIcon = L.divIcon({
 
 function MapController({ viewTarget }) {
   const map = useMap();
+
+  useEffect(() => {
+    const timer = setTimeout(() => map.invalidateSize(), 150);
+    return () => clearTimeout(timer);
+  }, [map]);
+
   useEffect(() => {
     if (!viewTarget) return;
     const targetZoom = viewTarget.zoom || map.getZoom();
-    // Dịch tâm lên trên 115px để Popup hiển thị trọn vẹn, không chạm mép trên
-    const targetPoint = map.project([viewTarget.lat, viewTarget.lng], targetZoom).subtract([0, 115]);
+    const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 640;
+    const offsetY = isMobileViewport ? 75 : 115;
+
+    const targetPoint = map.project([viewTarget.lat, viewTarget.lng], targetZoom).subtract([0, offsetY]);
     const shiftedLatLng = map.unproject(targetPoint, targetZoom);
 
     map.flyTo(shiftedLatLng, targetZoom, {
       animate: true,
-      duration: 0.65,
+      duration: 0.6,
     });
   }, [viewTarget, map]);
+
   return null;
 }
 
@@ -123,7 +136,7 @@ export default function NearbyMapSection() {
   const [mapView, setMapView] = useState({ ...DEFAULT_CENTER, zoom: 13, ts: 0 });
   const [selectedPlaceKey, setSelectedPlaceKey] = useState(null);
 
-  const [radiusKm, setRadiusKm] = useState(5);
+  const [radiusKm, setRadiusKm] = useState(20);
   const [selectedType, setSelectedType] = useState('ALL');
   const [summary, setSummary] = useState({
     totalAll: 0,
@@ -134,14 +147,16 @@ export default function NearbyMapSection() {
   });
   const [places, setPlaces] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [gpsStatus, setGpsStatus] = useState('Đang dùng vị trí mặc định (TP. Huế)');
+  const [retryTick, setRetryTick] = useState(0);
 
   const markerRefs = useRef({});
   const cardRefs = useRef({});
 
   const detectMyLocation = useCallback(() => {
     if (!navigator.geolocation) {
-      setGpsStatus('Trình duyệt không hỗ trợ GPS');
+      setGpsStatus('Trình duyệt không hỗ trợ GPS • Đang xem TP. Huế');
       return;
     }
     setGpsStatus('Đang xác định vị trí của bạn...');
@@ -152,11 +167,13 @@ export default function NearbyMapSection() {
           lng: pos.coords.longitude,
         };
         setUserLocation(coords);
-        setMapView({ ...coords, zoom: 14, ts: Date.now() });
+        setMapView({ ...coords, zoom: 13, ts: Date.now() });
         setSelectedPlaceKey(null);
         setGpsStatus('Đã cập nhật theo vị trí GPS của bạn');
       },
       () => {
+        setUserLocation(DEFAULT_CENTER);
+        setMapView({ ...DEFAULT_CENTER, zoom: 13, ts: Date.now() });
         setGpsStatus('Chưa cấp quyền GPS • Đang xem quanh trung tâm Huế');
       },
       { enableHighAccuracy: true, timeout: 8000 }
@@ -171,28 +188,50 @@ export default function NearbyMapSection() {
     let cancelled = false;
     async function fetchNearby() {
       setLoading(true);
+      setErrorMsg('');
       try {
-        const res = await fetch(
-          `${API_BASE}/map/nearby?lat=${userLocation.lat}&lng=${userLocation.lng}&radiusKm=${radiusKm}&type=${selectedType}`
-        );
-        const json = await res.json();
-        if (!cancelled && json.success) {
-          setSummary(json.summary);
-          setPlaces(json.data || []);
+        const url = `${API_BASE}/map/nearby?lat=${userLocation.lat}&lng=${userLocation.lng}&radiusKm=${radiusKm}&type=${selectedType}`;
+        const res = await fetch(url);
+        const json = await res.json().catch(() => ({}));
+
+        if (!res.ok || !json.success) {
+          if (!cancelled) {
+            setPlaces([]);
+            setErrorMsg(json.message || `API trả về lỗi (${res.status}).`);
+          }
+          return;
+        }
+
+        const list = Array.isArray(json.data) ? json.data : [];
+        if (!cancelled) {
+          setSummary(
+            json.summary || {
+              totalAll: list.length,
+              HOMESTAY: 0,
+              RESORT: 0,
+              HOTEL: 0,
+              RENTAL_ROOM: 0,
+            }
+          );
+          setPlaces(list);
         }
       } catch {
-        // Bỏ qua lỗi mạng tạm thời
+        if (!cancelled) {
+          setPlaces([]);
+          setErrorMsg('Không kết nối được tới máy chủ bản đồ.');
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
     }
+
     fetchNearby();
     return () => {
       cancelled = true;
     };
-  }, [userLocation.lat, userLocation.lng, radiusKm, selectedType]);
+  }, [userLocation.lat, userLocation.lng, radiusKm, selectedType, retryTick]);
 
-  const handleSelectPlace = (place) => {
+  const handleSelectPlace = (place, { scrollCard = false } = {}) => {
     if (!place.lat || !place.lng) return;
     const key = `${place.entityType}-${place._id}`;
     setSelectedPlaceKey(key);
@@ -202,13 +241,12 @@ export default function NearbyMapSection() {
     if (marker) {
       marker.openPopup();
     }
-  };
-
-  const handleMarkerClick = (key) => {
-    setSelectedPlaceKey(key);
-    const cardEl = cardRefs.current[key];
-    if (cardEl) {
-      cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (scrollCard) {
+      cardRefs.current[key]?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+        inline: 'center',
+      });
     }
   };
 
@@ -224,8 +262,7 @@ export default function NearbyMapSection() {
     place.coverImage || place.image || place.thumbnail || place.media?.[0]?.url || null;
 
   return (
-    <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      {/* Tùy chỉnh CSS Popup Leaflet cho giao diện thẻ tràn viền hiện đại */}
+    <section className="mx-auto max-w-7xl px-3 py-6 sm:px-6 sm:py-10 lg:px-8">
       <style>{`
         .atb-modern-popup .leaflet-popup-content-wrapper {
           padding: 0;
@@ -236,7 +273,7 @@ export default function NearbyMapSection() {
         }
         .atb-modern-popup .leaflet-popup-content {
           margin: 0;
-          width: 260px !important;
+          width: min(252px, calc(100vw - 64px)) !important;
         }
         .atb-modern-popup .leaflet-popup-tip {
           background: #ffffff;
@@ -253,66 +290,60 @@ export default function NearbyMapSection() {
           line-height: 24px;
           text-align: center;
           backdrop-filter: blur(4px);
-          transition: background 0.15s;
-        }
-        .atb-modern-popup a.leaflet-popup-close-button:hover {
-          background: rgba(15, 23, 42, 0.9);
-          color: #ffffff;
         }
       `}</style>
 
-      <div className="overflow-hidden rounded-[28px] border border-slate-200/80 bg-white shadow-[0_12px_40px_-15px_rgba(15,23,42,0.08)]">
-        {/* Top Bar: Tiêu đề + Bộ lọc Pill + Bán kính */}
-        <div className="border-b border-slate-100 bg-gradient-to-b from-slate-50/80 to-white px-5 py-5 sm:px-7">
-          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-            <div>
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-[11px] font-bold tracking-wide text-teal-700 uppercase">
+      <div className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-[0_12px_40px_-15px_rgba(15,23,42,0.08)] sm:rounded-[28px]">
+        <div className="border-b border-slate-100 bg-gradient-to-b from-slate-50/80 to-white px-4 py-4 sm:px-7 sm:py-5">
+          <div className="flex flex-col justify-between gap-3.5 lg:flex-row lg:items-center">
+            <div className="min-w-0">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-teal-700">
                 <Sparkles size={13} />
                 Khám phá trực quan
               </div>
-              <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[26px]">
+              <h2 className="mt-2 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl lg:text-[26px]">
                 Chỗ ở quanh bạn
               </h2>
               <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 sm:text-sm">
-                <span className="inline-block h-2 w-2 rounded-full bg-teal-500" />
-                <span>{gpsStatus}</span>
+                <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-teal-500" />
+                <span className="truncate">{gpsStatus}</span>
                 <span className="text-slate-300">•</span>
                 <span>
-                  Có <strong className="font-bold text-slate-900">{summary.totalAll}</strong> lựa chọn
-                  trong <strong className="font-bold text-teal-700">{radiusKm} km</strong>
+                  <strong className="font-bold text-slate-900">{summary.totalAll}</strong> lựa chọn /{' '}
+                  <strong className="font-bold text-teal-700">{radiusKm} km</strong>
                 </span>
               </p>
             </div>
 
-            {/* Cụm chọn bán kính & Định vị GPS */}
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 shadow-2xs">
-                <SlidersHorizontal size={15} className="text-slate-400" />
+            <div className="flex items-center gap-2">
+              <div className="inline-flex flex-1 items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-2xs sm:flex-initial sm:px-3.5">
+                <SlidersHorizontal size={15} className="shrink-0 text-slate-400" />
                 <select
+                  aria-label="Bán kính tìm kiếm"
                   value={radiusKm}
                   onChange={(e) => setRadiusKm(Number(e.target.value))}
-                  className="bg-transparent text-xs font-bold text-slate-800 outline-none sm:text-sm"
+                  className="w-full bg-transparent text-xs font-bold text-slate-800 outline-none sm:text-sm"
                 >
-                  <option value={2}>Bán kính 2 km</option>
-                  <option value={5}>Bán kính 5 km</option>
-                  <option value={10}>Bán kính 10 km</option>
-                  <option value={20}>Bán kính 20 km</option>
+                  <option value={2}>2 km</option>
+                  <option value={5}>5 km</option>
+                  <option value={10}>10 km</option>
+                  <option value={20}>20 km</option>
+                  <option value={50}>50 km</option>
                 </select>
               </div>
 
               <button
                 type="button"
                 onClick={detectMyLocation}
-                className="inline-flex items-center gap-2 rounded-2xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-teal-700 active:scale-[0.98] sm:text-sm"
+                className="inline-flex shrink-0 touch-manipulation items-center gap-1.5 rounded-2xl bg-slate-900 px-3.5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-teal-700 active:scale-[0.98] sm:gap-2 sm:px-4 sm:text-sm"
               >
-                <LocateFixed size={16} />
-                Vị trí của tôi
+                <LocateFixed size={15} />
+                <span>Vị trí của tôi</span>
               </button>
             </div>
           </div>
 
-          {/* Thanh Pill Filter hiện đại, gọn gàng */}
-          <div className="mt-5 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+          <div className="mt-4 flex items-center gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {filterPills.map((item) => {
               const IconComp = item.icon;
               const active = selectedType === item.key;
@@ -324,21 +355,23 @@ export default function NearbyMapSection() {
                     setSelectedType(item.key);
                     setSelectedPlaceKey(null);
                   }}
-                  className={`group inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition-all sm:text-sm ${active
+                  className={`group inline-flex shrink-0 touch-manipulation items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition-all sm:gap-2 sm:px-4 sm:text-sm ${
+                    active
                       ? 'bg-teal-700 text-white shadow-md shadow-teal-700/20'
                       : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900'
-                    }`}
+                  }`}
                 >
                   <IconComp
-                    size={15}
+                    size={14}
                     className={active ? 'text-teal-200' : 'text-slate-400 group-hover:text-teal-600'}
                   />
                   <span>{item.label}</span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${active
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold sm:px-2 sm:text-[11px] ${
+                      active
                         ? 'bg-white/20 text-white'
                         : 'bg-slate-100 text-slate-600 group-hover:bg-slate-200/70'
-                      }`}
+                    }`}
                   >
                     {item.count}
                   </span>
@@ -348,10 +381,8 @@ export default function NearbyMapSection() {
           </div>
         </div>
 
-        {/* Split View: Bản đồ bên trái (8 cột) + Danh sách thẻ có ảnh bên phải (4 cột) */}
         <div className="grid grid-cols-1 lg:grid-cols-12">
-          {/* Cột Bản đồ */}
-          <div className="relative h-[440px] lg:col-span-8 lg:h-[560px]">
+          <div className="relative h-[300px] sm:h-[390px] lg:col-span-8 lg:h-[560px]">
             <MapContainer
               center={[userLocation.lat, userLocation.lng]}
               zoom={13}
@@ -363,7 +394,6 @@ export default function NearbyMapSection() {
               />
               <MapController viewTarget={mapView} />
 
-              {/* Vị trí hiện tại & vùng phủ bán kính */}
               <Marker position={[userLocation.lat, userLocation.lng]} icon={userLocationIcon}>
                 <Popup className="atb-modern-popup">
                   <div className="px-4 py-3 text-xs font-bold text-slate-900">
@@ -371,6 +401,7 @@ export default function NearbyMapSection() {
                   </div>
                 </Popup>
               </Marker>
+
               <Circle
                 center={[userLocation.lat, userLocation.lng]}
                 radius={radiusKm * 1000}
@@ -383,7 +414,6 @@ export default function NearbyMapSection() {
                 }}
               />
 
-              {/* Các ghim phòng */}
               {places.map((place) => {
                 if (!place.lat || !place.lng) return null;
                 const key = `${place.entityType}-${place._id}`;
@@ -397,49 +427,40 @@ export default function NearbyMapSection() {
                     icon={createPricePinIcon(place, isSelected)}
                     zIndexOffset={isSelected ? 1000 : 0}
                     ref={(el) => {
-                      if (el) {
-                        markerRefs.current[key] = el;
-                      } else {
-                        delete markerRefs.current[key];
-                      }
+                      if (el) markerRefs.current[key] = el;
+                      else delete markerRefs.current[key];
                     }}
                     eventHandlers={{
-                      click: () => handleMarkerClick(key),
+                      click: () => handleSelectPlace(place, { scrollCard: true }),
                     }}
                   >
                     <Popup
                       className="atb-modern-popup"
-                      autoPanPaddingTopLeft={[30, 130]}
-                      autoPanPaddingBottomRight={[30, 30]}
+                      autoPanPaddingTopLeft={[24, 90]}
+                      autoPanPaddingBottomRight={[24, 24]}
                     >
                       <div className="bg-white">
-                        {/* Ảnh tràn viền */}
-                        <div className="relative h-32 w-full bg-slate-100">
+                        <div className="relative h-28 w-full bg-slate-100 sm:h-32">
                           {imgUrl ? (
-                            <img
-                              src={imgUrl}
-                              alt={place.title}
-                              className="h-full w-full object-cover"
-                            />
+                            <img src={imgUrl} alt={place.title} className="h-full w-full object-cover" />
                           ) : (
-                            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-teal-700 to-slate-900 text-xs font-extrabold tracking-wider text-white">
+                            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-teal-700 to-slate-900 text-xs font-extrabold text-white">
                               ATB LAND
                             </div>
                           )}
-                          <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/50 to-transparent" />
                           <span
-                            className={`absolute left-2.5 top-2.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold backdrop-blur-md ${CATEGORY_META[place.category]?.badgeBg || 'bg-white/90 text-slate-800'
-                              }`}
+                            className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-bold backdrop-blur-md ${
+                              CATEGORY_META[place.category]?.badgeBg || 'bg-white/90 text-slate-800'
+                            }`}
                           >
                             {CATEGORY_META[place.category]?.label || place.category}
                           </span>
-                          <span className="absolute bottom-2 right-2.5 rounded-md bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-xs">
-                            Cách {place.distanceKm} km
+                          <span className="absolute bottom-2 right-2 rounded-md bg-black/65 px-2 py-0.5 text-[10px] font-semibold text-white">
+                            {place.distanceKm} km
                           </span>
                         </div>
 
-                        {/* Nội dung Popup */}
-                        <div className="p-3.5">
+                        <div className="p-3">
                           <h3 className="line-clamp-2 text-[13px] font-extrabold leading-snug text-slate-900">
                             {place.title}
                           </h3>
@@ -448,12 +469,12 @@ export default function NearbyMapSection() {
                             <span className="truncate">{place.address}</span>
                           </p>
 
-                          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5">
+                          <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2">
                             <div>
                               <span className="text-sm font-extrabold text-red-700">
                                 {formatVND(place.price)}
                               </span>
-                              <span className="text-[11px] text-slate-400">/{place.priceLabel}</span>
+                              <span className="text-[10px] text-slate-400">/{place.priceLabel}</span>
                             </div>
                             <Link
                               to={
@@ -461,10 +482,10 @@ export default function NearbyMapSection() {
                                   ? `/rental-rooms/${place.slug || place._id}`
                                   : `/accommodation/${place.slug || place._id}`
                               }
-                              className="inline-flex items-center gap-1 rounded-xl bg-teal-700 px-3 py-1.5 text-[11px] font-bold !text-white shadow-xs transition hover:bg-teal-800"
+                              className="inline-flex items-center gap-1 rounded-xl bg-teal-700 px-2.5 py-1.5 text-[11px] font-bold !text-white hover:bg-teal-800"
                             >
                               Chi tiết
-                              <ArrowUpRight size={13} />
+                              <ArrowUpRight size={12} />
                             </Link>
                           </div>
                         </div>
@@ -475,34 +496,32 @@ export default function NearbyMapSection() {
               })}
             </MapContainer>
 
-            {/* Nút GPS nổi góc dưới bên phải bản đồ */}
             <button
               type="button"
               onClick={detectMyLocation}
               title="Về vị trí của tôi"
-              className="absolute bottom-5 right-4 z-20 flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-lg transition hover:bg-teal-50 hover:text-teal-700"
+              className="absolute bottom-4 right-3 z-20 flex h-10 w-10 touch-manipulation items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-lg transition hover:bg-teal-50 hover:text-teal-700"
             >
               <LocateFixed size={18} />
             </button>
           </div>
 
-          {/* Cột Danh sách chỗ ở bên phải */}
-          <div className="flex max-h-[560px] flex-col border-t border-slate-100 bg-slate-50/40 lg:col-span-4 lg:border-l lg:border-t-0">
-            <div className="flex items-center justify-between border-b border-slate-100 bg-white px-4 py-3">
-              <span className="text-xs font-bold tracking-wide text-slate-500 uppercase">
-                Danh sách đề xuất ({places.length})
+          <div className="flex flex-col border-t border-slate-100 bg-slate-50/40 lg:col-span-4 lg:max-h-[560px] lg:border-l lg:border-t-0">
+            <div className="flex items-center justify-between border-b border-slate-100 bg-white px-4 py-2.5 sm:py-3">
+              <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                Đề xuất ({places.length})
               </span>
               <span className="text-[11px] text-slate-400">Chạm để xem trên bản đồ</span>
             </div>
 
-            <div className="flex-1 space-y-2.5 overflow-y-auto p-3">
+            <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto p-3 lg:flex-1 lg:snap-none lg:flex-col lg:gap-2.5 lg:overflow-y-auto">
               {loading ? (
-                Array.from({ length: 4 }).map((_, idx) => (
+                Array.from({ length: 3 }).map((_, idx) => (
                   <div
                     key={idx}
-                    className="flex animate-pulse gap-3 rounded-2xl border border-slate-100 bg-white p-3"
+                    className="flex w-[78vw] max-w-[300px] shrink-0 animate-pulse gap-3 rounded-2xl border border-slate-100 bg-white p-3 lg:w-auto lg:max-w-none"
                   >
-                    <div className="h-20 w-24 shrink-0 rounded-xl bg-slate-200" />
+                    <div className="h-20 w-20 shrink-0 rounded-xl bg-slate-200" />
                     <div className="flex-1 space-y-2 py-1">
                       <div className="h-3 w-1/3 rounded bg-slate-200" />
                       <div className="h-4 w-4/5 rounded bg-slate-200" />
@@ -511,12 +530,35 @@ export default function NearbyMapSection() {
                   </div>
                 ))
               ) : places.length === 0 ? (
-                <div className="flex h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white p-6 text-center">
-                  <Compass size={32} className="text-slate-300" />
-                  <p className="mt-2 text-sm font-bold text-slate-700">Chưa tìm thấy chỗ ở phù hợp</p>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Thử mở rộng bán kính lên 10–20 km hoặc chọn mục &ldquo;Tất cả&rdquo;.
+                <div className="flex h-48 w-full flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white p-5 text-center lg:h-64">
+                  <Compass size={28} className="text-slate-300" />
+                  <p className="mt-2 text-sm font-bold text-slate-700">
+                    {errorMsg || 'Chưa tìm thấy chỗ ở phù hợp'}
                   </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Thử mở rộng bán kính lên 50 km, quay về trung tâm Huế hoặc tải lại.
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedType('ALL');
+                        setRadiusKm(50);
+                        setUserLocation(DEFAULT_CENTER);
+                        setMapView({ ...DEFAULT_CENTER, zoom: 12, ts: Date.now() });
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl bg-teal-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-800"
+                    >
+                      Mở rộng 50 km (Huế)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRetryTick((t) => t + 1)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                    >
+                      <RotateCcw size={12} /> Thử lại
+                    </button>
+                  </div>
                 </div>
               ) : (
                 places.map((place) => {
@@ -531,13 +573,13 @@ export default function NearbyMapSection() {
                         if (el) cardRefs.current[key] = el;
                       }}
                       onClick={() => handleSelectPlace(place)}
-                      className={`group flex cursor-pointer gap-3.5 rounded-2xl border p-3 transition-all ${isSelected
+                      className={`group flex w-[82vw] max-w-[320px] shrink-0 snap-center cursor-pointer gap-3 rounded-2xl border p-3 transition-all lg:w-auto lg:max-w-none lg:snap-align-none ${
+                        isSelected
                           ? 'border-teal-600 bg-white shadow-md shadow-teal-900/5 ring-2 ring-teal-600/15'
                           : 'border-slate-200/70 bg-white hover:border-teal-300 hover:shadow-sm'
-                        }`}
+                      }`}
                     >
-                      {/* Thumbnail ảnh bên trái thẻ */}
-                      <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-slate-100">
+                      <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-slate-100 sm:h-24 sm:w-24">
                         {imgUrl ? (
                           <img
                             src={imgUrl}
@@ -549,18 +591,18 @@ export default function NearbyMapSection() {
                             ATB LAND
                           </div>
                         )}
-                        <span className="absolute bottom-1 left-1 rounded-md bg-slate-900/75 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-xs">
+                        <span className="absolute bottom-1 left-1 rounded-md bg-slate-900/75 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                           {place.distanceKm} km
                         </span>
                       </div>
 
-                      {/* Thông tin bên phải thẻ */}
                       <div className="flex min-w-0 flex-1 flex-col justify-between">
                         <div>
                           <div className="flex items-center justify-between gap-1.5">
                             <span
-                              className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${CATEGORY_META[place.category]?.badgeBg || 'bg-slate-100 text-slate-700'
-                                }`}
+                              className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                                CATEGORY_META[place.category]?.badgeBg || 'bg-slate-100 text-slate-700'
+                              }`}
                             >
                               {CATEGORY_META[place.category]?.label || place.category}
                             </span>
@@ -569,7 +611,7 @@ export default function NearbyMapSection() {
                             )}
                           </div>
 
-                          <h3 className="mt-1 line-clamp-1 text-sm font-bold text-slate-900 group-hover:text-teal-700">
+                          <h3 className="mt-1 line-clamp-1 text-xs font-bold text-slate-900 group-hover:text-teal-700 sm:text-sm">
                             {place.title}
                           </h3>
                           <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">
@@ -577,16 +619,24 @@ export default function NearbyMapSection() {
                           </p>
                         </div>
 
-                        <div className="mt-2 flex items-baseline justify-between">
-                          <div>
-                            <span className="text-sm font-extrabold text-red-700">
+                        <div className="mt-2 flex items-baseline justify-between gap-1">
+                          <div className="truncate">
+                            <span className="text-xs font-extrabold text-red-700 sm:text-sm">
                               {formatVND(place.price)}
                             </span>
-                            <span className="text-[11px] text-slate-400">/{place.priceLabel}</span>
+                            <span className="text-[10px] text-slate-400">/{place.priceLabel}</span>
                           </div>
-                          <span className="text-[11px] font-semibold text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-teal-700">
+                          <Link
+                            to={
+                              place.entityType === 'RENTAL_ROOM'
+                                ? `/rental-rooms/${place.slug || place._id}`
+                                : `/accommodation/${place.slug || place._id}`
+                            }
+                            onClick={(e) => e.stopPropagation()}
+                            className="shrink-0 text-[11px] font-semibold text-teal-700 hover:underline"
+                          >
                             Xem →
-                          </span>
+                          </Link>
                         </div>
                       </div>
                     </div>

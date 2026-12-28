@@ -18,6 +18,8 @@ import { useAuth } from '../../hooks/useAuth';
 import { api } from '../../api';
 import { formatDateVN, formatVND } from '../../lib/utils';
 
+const HOST_MAX_DISCOUNT_PERCENT = 40;
+
 const BOOKING_MODE_OPTIONS = [
   { value: 'HOURLY', label: 'Theo giờ' },
   { value: 'OVERNIGHT', label: 'Qua đêm' },
@@ -29,6 +31,11 @@ function toInputDate(val) {
   const d = new Date(val);
   if (Number.isNaN(d.getTime())) return '';
   return d.toISOString().slice(0, 10);
+}
+
+function getOwnerId(doc) {
+  if (!doc?.hostId) return '';
+  return typeof doc.hostId === 'object' ? String(doc.hostId._id || '') : String(doc.hostId);
 }
 
 const INITIAL_FORM = {
@@ -66,14 +73,12 @@ export default function HostPromotionsPage() {
       api.rentalRooms.getMine().catch(() => ({ data: [] })),
     ]);
 
-    const myAccs = (accRes.data || []).filter((a) => {
-      const ownerId = typeof a.hostId === 'object' ? a.hostId?._id : a.hostId;
-      return !currentUserId || String(ownerId) === currentUserId;
-    });
-    const myRentals = (rentalRes.data || []).filter((r) => {
-      const ownerId = typeof r.hostId === 'object' ? r.hostId?._id : r.hostId;
-      return !currentUserId || String(ownerId) === currentUserId;
-    });
+    const myAccs = (accRes.data || []).filter(
+      (a) => !currentUserId || getOwnerId(a) === currentUserId
+    );
+    const myRentals = (rentalRes.data || []).filter(
+      (r) => !currentUserId || getOwnerId(r) === currentUserId
+    );
 
     return {
       promotions: promoRes.data || [],
@@ -105,9 +110,16 @@ export default function HostPromotionsPage() {
       discountType: row.discountType || 'PERCENT',
       discountValue: Number(row.discountValue || 0),
       maxDiscountAmount: row.maxDiscountAmount ?? '',
-      scope: row.scope === 'SPECIFIC_RENTAL_ROOMS' ? 'SPECIFIC_RENTAL_ROOMS' : 'SPECIFIC_ACCOMMODATIONS',
-      accommodationIds: (row.accommodationIds || []).map((x) => (typeof x === 'object' ? x._id : x)),
-      rentalRoomIds: (row.rentalRoomIds || []).map((x) => (typeof x === 'object' ? x._id : x)),
+      scope:
+        row.scope === 'SPECIFIC_RENTAL_ROOMS'
+          ? 'SPECIFIC_RENTAL_ROOMS'
+          : 'SPECIFIC_ACCOMMODATIONS',
+      accommodationIds: (row.accommodationIds || []).map((x) =>
+        typeof x === 'object' ? x._id : x
+      ),
+      rentalRoomIds: (row.rentalRoomIds || []).map((x) =>
+        typeof x === 'object' ? x._id : x
+      ),
       bookingModes:
         Array.isArray(row.bookingModes) && row.bookingModes.length > 0
           ? row.bookingModes
@@ -144,16 +156,23 @@ export default function HostPromotionsPage() {
     e.preventDefault();
     setSubmitting(true);
     try {
+      const rawValue = Math.max(0, Number(form.discountValue || 0));
+      const normalizedDiscountValue =
+        form.discountType === 'PERCENT'
+          ? Math.min(rawValue, HOST_MAX_DISCOUNT_PERCENT)
+          : rawValue;
+
       const payload = {
         name: form.name.trim(),
         description: form.description.trim(),
         ownerType: 'HOST',
+        costBearer: 'HOST',
         hostId: currentUserId || undefined,
         discountType: form.discountType,
-        discountValue: Number(form.discountValue || 0),
+        discountValue: normalizedDiscountValue,
         maxDiscountAmount:
           form.discountType === 'PERCENT' && form.maxDiscountAmount !== ''
-            ? Number(form.maxDiscountAmount)
+            ? Math.max(0, Number(form.maxDiscountAmount))
             : null,
         scope: form.scope,
         accommodationIds: form.scope === 'SPECIFIC_ACCOMMODATIONS' ? form.accommodationIds : [],
@@ -207,13 +226,14 @@ export default function HostPromotionsPage() {
     return (data?.promotions || []).filter((item) => {
       const isMine =
         item.ownerType === 'HOST' &&
-        (!currentUserId ||
-          String(typeof item.hostId === 'object' ? item.hostId?._id : item.hostId) ===
-            currentUserId);
+        (!currentUserId || getOwnerId(item) === currentUserId);
       if (tab === 'MINE' && !isMine) return false;
       if (tab === 'PLATFORM' && item.ownerType !== 'ADMIN') return false;
       if (!q) return true;
-      return item.name?.toLowerCase().includes(q) || item.description?.toLowerCase().includes(q);
+      return (
+        item.name?.toLowerCase().includes(q) ||
+        item.description?.toLowerCase().includes(q)
+      );
     });
   }, [data?.promotions, tab, searchText, currentUserId]);
 
@@ -224,7 +244,9 @@ export default function HostPromotionsPage() {
         <div>
           <div className="font-bold text-slate-900">{row.name}</div>
           {row.description && (
-            <div className="max-w-[260px] truncate text-xs text-slate-500">{row.description}</div>
+            <div className="max-w-[260px] truncate text-xs text-slate-500">
+              {row.description}
+            </div>
           )}
         </div>
       ),
@@ -344,7 +366,10 @@ export default function HostPromotionsPage() {
             Ưu đãi từ Sàn (Không trừ tiền Host)
           </button>
           <div className="relative">
-            <Search size={15} className="pointer-events-none absolute left-3 top-2.5 text-slate-400" />
+            <Search
+              size={15}
+              className="pointer-events-none absolute left-3 top-2.5 text-slate-400"
+            />
             <input
               type="text"
               value={searchText}
@@ -389,7 +414,7 @@ export default function HostPromotionsPage() {
                   {editingId ? 'Sửa ưu đãi của bạn' : 'Tạo ưu đãi mới (Host tự chịu)'}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Phần giảm giá của ưu đãi này sẽ được khấu trừ vào phần doanh thu của Host.
+                  Trần giảm theo % của Host tối đa {HOST_MAX_DISCOUNT_PERCENT}%; phần giảm trừ vào doanh thu Host.
                 </p>
               </div>
             </div>
@@ -428,11 +453,12 @@ export default function HostPromotionsPage() {
 
             <div>
               <label className="mb-1 block text-xs font-bold text-slate-700">
-                Giá trị giảm ({form.discountType === 'PERCENT' ? '%' : 'VNĐ'}) *
+                Giá trị giảm ({form.discountType === 'PERCENT' ? `%, tối đa ${HOST_MAX_DISCOUNT_PERCENT}%` : 'VNĐ'}) *
               </label>
               <input
                 type="number"
                 min="0"
+                max={form.discountType === 'PERCENT' ? HOST_MAX_DISCOUNT_PERCENT : undefined}
                 required
                 value={form.discountValue}
                 onChange={(e) => setForm({ ...form, discountValue: e.target.value })}
@@ -442,7 +468,9 @@ export default function HostPromotionsPage() {
 
             {form.discountType === 'PERCENT' && (
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">Giảm tối đa (VNĐ)</label>
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Giảm tối đa (VNĐ)
+                </label>
                 <input
                   type="number"
                   min="0"
@@ -455,7 +483,9 @@ export default function HostPromotionsPage() {
             )}
 
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">Phạm vi áp dụng</label>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                Phạm vi áp dụng
+              </label>
               <select
                 value={form.scope}
                 onChange={(e) => setForm({ ...form, scope: e.target.value })}
@@ -495,7 +525,9 @@ export default function HostPromotionsPage() {
               {(form.scope === 'SPECIFIC_RENTAL_ROOMS' ? data?.myRentals : data?.myAccs || []).map(
                 (item) => {
                   const field =
-                    form.scope === 'SPECIFIC_RENTAL_ROOMS' ? 'rentalRoomIds' : 'accommodationIds';
+                    form.scope === 'SPECIFIC_RENTAL_ROOMS'
+                      ? 'rentalRoomIds'
+                      : 'accommodationIds';
                   const checked = form[field].includes(item._id);
                   return (
                     <button

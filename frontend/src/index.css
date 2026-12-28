@@ -31,12 +31,26 @@
     font-size: 16px;
   }
 }
+@layer base {
+  input,
+  textarea,
+  select {
+    background-color: #ffffff;
+    color: #0f172a;
+    color-scheme: light;
+  }
 
+  input::placeholder,
+  textarea::placeholder {
+    color: #64748b;
+    opacity: 1;
+  }
+}
 @media (prefers-color-scheme: dark) {
   :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #ffffff;
+    --text: #cbd5e1;
+    --text-h: #f8fafc;
+  
     --border: #2e303a;
     --code-bg: #1f2028;
     --accent: #c084fc;
@@ -49,8 +63,8 @@
 
   select,
   option {
-    background-color: white;
-    color: black;
+
+    color: #000000;
   }
 
   #social .button-icon {
@@ -60,6 +74,8 @@
 
 body {
   margin: 0;
+  background: var(--bg);
+  color: var(--text);
 }
 
 #root {

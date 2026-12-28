@@ -6,6 +6,13 @@ import Accommodation from '../models/Accommodation.js';
 import Room from '../models/Room.js';
 import { applyProfitMarkup, resolveProfitPercent } from './pricingHelper.js';
 
+const DEFAULT_HOST_MAX_DISCOUNT_PERCENT = 40;
+
+function toIdString(val) {
+  if (!val) return '';
+  return typeof val === 'object' ? String(val._id || val.id || '') : String(val);
+}
+
 function isWithinDateRange(doc, now = new Date()) {
   if (!doc || doc.isActive === false) return false;
   const start = doc.startDate ? new Date(doc.startDate).getTime() : 0;
@@ -14,9 +21,21 @@ function isWithinDateRange(doc, now = new Date()) {
   return t >= start && t <= end;
 }
 
+export function resolveCostBearer(doc) {
+  if (!doc) return 'PLATFORM';
+  if (doc.costBearer) return String(doc.costBearer).toUpperCase();
+  const ownerType = String(doc.ownerType || '').toUpperCase();
+  const sourceType = String(doc.sourceType || '').toUpperCase();
+  if (ownerType === 'HOST' || sourceType === 'HOST_CREATED') return 'HOST';
+  return 'PLATFORM';
+}
+
 function matchesScope(doc, { accommodationId, roomId, rentalRoomId, hostId, bookingMode }) {
-  if (doc.ownerType === 'HOST' && hostId && doc.hostId) {
-    if (String(doc.hostId) !== String(hostId)) return false;
+  const bearer = resolveCostBearer(doc);
+  const docHostId = toIdString(doc.hostId || doc.assignedHostId);
+
+  if (bearer === 'HOST' && hostId && docHostId && docHostId !== toIdString(hostId)) {
+    return false;
   }
 
   if (Array.isArray(doc.bookingModes) && doc.bookingModes.length > 0 && bookingMode) {
@@ -28,34 +47,37 @@ function matchesScope(doc, { accommodationId, roomId, rentalRoomId, hostId, book
   if (scope === 'SPECIFIC_ACCOMMODATIONS') {
     return (
       accommodationId &&
-      (doc.accommodationIds || []).some((id) => String(id) === String(accommodationId))
+      (doc.accommodationIds || []).some((id) => toIdString(id) === toIdString(accommodationId))
     );
   }
   if (scope === 'SPECIFIC_ROOMS') {
-    return roomId && (doc.roomIds || []).some((id) => String(id) === String(roomId));
+    return roomId && (doc.roomIds || []).some((id) => toIdString(id) === toIdString(roomId));
   }
   if (scope === 'SPECIFIC_RENTAL_ROOMS') {
     return (
       rentalRoomId &&
-      (doc.rentalRoomIds || []).some((id) => String(id) === String(rentalRoomId))
+      (doc.rentalRoomIds || []).some((id) => toIdString(id) === toIdString(rentalRoomId))
     );
   }
   return false;
 }
 
-export function calcDiscountAmount(doc, baseAmount) {
+export function calcDiscountAmount(doc, baseAmount, { maxPercentCap = null } = {}) {
   const amount = Math.max(0, Number(baseAmount || 0));
-  if (amount <= 0) return 0;
+  if (amount <= 0 || !doc) return 0;
 
   let discount = 0;
   if (doc.discountType === 'PERCENT') {
-    discount = (amount * Number(doc.discountValue || 0)) / 100;
+    const rawPct = Number(doc.discountValue || 0);
+    const effectivePct = maxPercentCap !== null ? Math.min(rawPct, maxPercentCap) : rawPct;
+    discount = (amount * effectivePct) / 100;
     if (doc.maxDiscountAmount !== null && doc.maxDiscountAmount !== undefined) {
       discount = Math.min(discount, Number(doc.maxDiscountAmount));
     }
   } else {
     discount = Number(doc.discountValue || 0);
   }
+
   return Math.max(0, Math.min(amount, Math.round(discount)));
 }
 
@@ -124,28 +146,45 @@ export async function validateAndComputeVoucher({
       message: `Đơn hàng tối thiểu ${Number(voucher.minOrderValue || 0).toLocaleString('vi-VN')}đ để dùng voucher.`,
     };
   }
-  if (voucher.ownerType === 'HOST' && voucher.assignedHostId && hostId) {
-    if (String(voucher.assignedHostId) !== String(hostId)) {
-      return { valid: false, message: 'Voucher không áp dụng cho cơ sở lưu trú này.' };
+
+  // Kiểm tra voucher cấp riêng cho user (nếu có)
+  const targetUserId = toIdString(voucher.assignedUserId || voucher.userId);
+  if (targetUserId) {
+    if (!userId || toIdString(userId) !== targetUserId) {
+      return { valid: false, message: 'Voucher này chỉ áp dụng cho tài khoản được cấp.' };
     }
   }
+
+  // Kiểm tra phạm vi Host cho voucher Host hoặc voucher Admin cấp riêng cho Host
+  const bearer = resolveCostBearer(voucher);
+  const assignedHostId = toIdString(voucher.assignedHostId || voucher.hostId);
+  if (assignedHostId && hostId && assignedHostId !== toIdString(hostId)) {
+    return { valid: false, message: 'Voucher không áp dụng cho cơ sở lưu trú này.' };
+  }
+
   if (!matchesScope(voucher, { accommodationId, roomId, rentalRoomId, hostId, bookingMode })) {
     return { valid: false, message: 'Voucher không áp dụng cho phòng/cơ sở đã chọn.' };
   }
 
-  if (userId && voucher.usageLimitPerUser > 0) {
+  if (userId && Number(voucher.usageLimitPerUser || 0) > 0) {
     const usedByUser = await Booking.countDocuments({
       guestId: userId,
       'appliedVoucher.voucherId': voucher._id,
       status: { $nin: ['CANCELLED', 'REJECTED', 'EXPIRED'] },
     });
-    if (usedByUser >= voucher.usageLimitPerUser) {
+    if (usedByUser >= Number(voucher.usageLimitPerUser)) {
       return { valid: false, message: 'Bạn đã đạt giới hạn lượt sử dụng voucher này.' };
     }
   }
 
-  const discountAmount = calcDiscountAmount(voucher, orderValue);
-  return { valid: true, voucher, discountAmount };
+  const maxPercentCap = bearer === 'HOST' ? DEFAULT_HOST_MAX_DISCOUNT_PERCENT : null;
+  const discountAmount = calcDiscountAmount(voucher, orderValue, { maxPercentCap });
+
+  return {
+    valid: true,
+    voucher: { ...voucher, costBearer: bearer },
+    discountAmount,
+  };
 }
 
 export function applyDiscountsToSettlement({
@@ -154,70 +193,103 @@ export function applyDiscountsToSettlement({
   customerTotal,
   promotions = [],
   voucherResult = null,
+  hostMaxDiscountPercent = DEFAULT_HOST_MAX_DISCOUNT_PERCENT,
 }) {
-  let hostDiscountTotal = 0;
-  let platformDiscountTotal = 0;
+  const hostGrossBase = Math.max(0, Number(hostSubtotal || 0));
+  const baseProfit = Math.max(0, Number(platformProfit || 0));
+  const baseCustomer = Math.max(0, Number(customerTotal || 0));
+
+  const maxHostAbsorbed = Math.round((hostGrossBase * hostMaxDiscountPercent) / 100);
+  let hostAbsorbedDiscount = 0;
+  let platformMarketingSubsidy = 0;
+  let runningCustomerTotal = baseCustomer;
+
   const appliedPromotions = [];
 
-  let runningCustomerTotal = Math.max(0, Number(customerTotal || 0));
+  // 1. Áp dụng khuyến mãi niêm yết / flash deal
+  for (const promo of promotions || []) {
+    if (!promo || promo.isActive === false) continue;
+    const bearer = resolveCostBearer(promo);
 
-  for (const promo of promotions) {
-    const discountAmount = calcDiscountAmount(promo, runningCustomerTotal);
-    if (discountAmount <= 0) continue;
-
-    runningCustomerTotal -= discountAmount;
-    if (promo.costBearer === 'HOST') {
-      hostDiscountTotal += discountAmount;
+    let discountAmount = 0;
+    if (bearer === 'HOST') {
+      const remainingCap = Math.max(0, maxHostAbsorbed - hostAbsorbedDiscount);
+      const raw = calcDiscountAmount(promo, runningCustomerTotal, {
+        maxPercentCap: hostMaxDiscountPercent,
+      });
+      discountAmount = Math.min(raw, remainingCap);
+      hostAbsorbedDiscount += discountAmount;
     } else {
-      platformDiscountTotal += discountAmount;
+      discountAmount = calcDiscountAmount(promo, runningCustomerTotal);
+      platformMarketingSubsidy += discountAmount;
     }
+
+    if (discountAmount <= 0) continue;
+    runningCustomerTotal = Math.max(0, runningCustomerTotal - discountAmount);
 
     appliedPromotions.push({
       promotionId: promo._id,
       name: promo.name,
       ownerType: promo.ownerType,
-      costBearer: promo.costBearer,
+      costBearer: bearer,
       discountAmount,
     });
   }
 
+  // 2. Áp dụng Voucher (tách bạch HOST vs PLATFORM, tôn trọng stackableWithHost)
   let appliedVoucher = null;
   if (voucherResult?.valid && voucherResult.voucher) {
     const v = voucherResult.voucher;
-    const discountAmount = calcDiscountAmount(v, runningCustomerTotal);
-    runningCustomerTotal -= discountAmount;
+    const bearer = resolveCostBearer(v);
+    const hasHostPromo = appliedPromotions.some((p) => p.costBearer === 'HOST');
+    const allowStack = v.stackableWithHost !== false && v.allowStackWithHost !== false;
 
-    if (v.costBearer === 'HOST') {
-      hostDiscountTotal += discountAmount;
-    } else {
-      platformDiscountTotal += discountAmount;
+    const canApply = bearer === 'HOST' || !hasHostPromo || allowStack;
+    if (canApply) {
+      let discountAmount = 0;
+      if (bearer === 'HOST') {
+        const remainingCap = Math.max(0, maxHostAbsorbed - hostAbsorbedDiscount);
+        const raw = calcDiscountAmount(v, runningCustomerTotal, {
+          maxPercentCap: hostMaxDiscountPercent,
+        });
+        discountAmount = Math.min(raw, remainingCap);
+        hostAbsorbedDiscount += discountAmount;
+      } else {
+        discountAmount = calcDiscountAmount(v, runningCustomerTotal);
+        platformMarketingSubsidy += discountAmount;
+      }
+
+      if (discountAmount > 0) {
+        runningCustomerTotal = Math.max(0, runningCustomerTotal - discountAmount);
+        appliedVoucher = {
+          voucherId: v._id,
+          code: v.code,
+          ownerType: v.ownerType,
+          costBearer: bearer,
+          discountAmount,
+        };
+      }
     }
-
-    appliedVoucher = {
-      voucherId: v._id,
-      code: v.code,
-      ownerType: v.ownerType,
-      costBearer: v.costBearer,
-      discountAmount,
-    };
   }
 
-  const baseHost = Math.max(0, Number(hostSubtotal || 0));
-  const baseProfit = Math.max(0, Number(platformProfit || 0));
-  const finalHostSubtotal = Math.max(0, baseHost - hostDiscountTotal);
-  const finalPlatformProfit = Math.max(0, baseProfit - platformDiscountTotal);
+  // 3. Đối soát: hoa hồng sàn tính trên hostGrossBase; Host chịu hostAbsorbedDiscount;
+  // Admin chịu platformMarketingSubsidy (không làm giảm payout/hoa hồng gốc của Host).
+  const hostNetPayout = Math.max(0, hostGrossBase - baseProfit - hostAbsorbedDiscount);
 
   return {
     appliedPromotions,
     appliedVoucher,
     profitSummaryPatch: {
-      originalHostSubtotal: baseHost,
-      originalCustomerTotal: Math.max(0, Number(customerTotal || 0)),
-      hostDiscountTotal,
-      platformDiscountTotal,
-      hostSubtotal: finalHostSubtotal,
-      platformProfit: finalPlatformProfit,
-      customerTotal: Math.max(0, runningCustomerTotal),
+      hostGrossBase,
+      originalHostSubtotal: hostGrossBase,
+      originalCustomerTotal: baseCustomer,
+      hostDiscountTotal: hostAbsorbedDiscount,
+      platformMarketingSubsidy,
+      platformDiscountTotal: platformMarketingSubsidy, // giữ tương thích với code cũ
+      hostSubtotal: Math.max(0, hostGrossBase - hostAbsorbedDiscount),
+      hostNetPayout,
+      platformProfit: baseProfit,
+      customerTotal: runningCustomerTotal,
     },
   };
 }
@@ -272,10 +344,10 @@ export function enrichPackageWithPromotions(pkg, { accommodationId, roomId, prom
     }
     if (p.scope === 'ALL_PLATFORM') return true;
     if (p.scope === 'SPECIFIC_ACCOMMODATIONS') {
-      return (p.accommodationIds || []).some((id) => String(id) === String(accommodationId));
+      return (p.accommodationIds || []).some((id) => toIdString(id) === toIdString(accommodationId));
     }
     if (p.scope === 'SPECIFIC_ROOMS') {
-      return (p.roomIds || []).some((id) => String(id) === String(roomId));
+      return (p.roomIds || []).some((id) => toIdString(id) === toIdString(roomId));
     }
     return false;
   });
@@ -284,7 +356,10 @@ export function enrichPackageWithPromotions(pkg, { accommodationId, roomId, prom
   let totalDiscount = 0;
 
   for (const p of applicable) {
-    const d = calcDiscountAmount(p, running);
+    const bearer = resolveCostBearer(p);
+    const d = calcDiscountAmount(p, running, {
+      maxPercentCap: bearer === 'HOST' ? DEFAULT_HOST_MAX_DISCOUNT_PERCENT : null,
+    });
     running -= d;
     totalDiscount += d;
   }

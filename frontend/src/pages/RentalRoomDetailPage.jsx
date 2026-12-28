@@ -238,8 +238,10 @@ export default function RentalRoomDetailPage() {
   const [photoIndex, setPhotoIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxZoomed, setLightboxZoomed] = useState(false);
+  const [mobileBookingOpen, setMobileBookingOpen] = useState(false);
 
   const [showAllAmenitiesMobile, setShowAllAmenitiesMobile] = useState(false);
+  const [descExpanded, setDescExpanded] = useState(false);
 
   const [viewDate, setViewDate] = useState(getDateOffset(1));
   const [viewSlot, setViewSlot] = useState('09:00 - 10:30');
@@ -255,6 +257,8 @@ export default function RentalRoomDetailPage() {
     }
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     setShowAllAmenitiesMobile(false);
+    setDescExpanded(false);
+    setMobileBookingOpen(false);
   }, [slug]);
 
   function showToast(message, isError = false) {
@@ -383,14 +387,13 @@ export default function RentalRoomDetailPage() {
     }
   }
 
-  async function handleViewingSubmit(e) {
-    e.preventDefault();
-    if (!activeItem) return;
+  async function submitViewingBooking() {
+    if (!activeItem) return false;
     const token = getAuthToken();
     if (!token) {
       showToast('Vui lòng đăng nhập tài khoản để đặt lịch xem phòng', true);
       navigate('/login');
-      return;
+      return false;
     }
 
     setSubmitting(true);
@@ -405,11 +408,18 @@ export default function RentalRoomDetailPage() {
       });
       const code = res?.data?.bookingCode || res?.data?._id || 'ATB-VIEW';
       showToast(`Đã đặt lịch hẹn xem phòng ${code} (${viewDate} • ${viewSlot})!`);
+      return true;
     } catch (err) {
       showToast(err.message || 'Không thể đặt lịch xem phòng.', true);
+      return false;
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function handleViewingSubmit(e) {
+    e.preventDefault();
+    await submitViewingBooking();
   }
 
   const otherFiltered = useMemo(
@@ -428,9 +438,12 @@ export default function RentalRoomDetailPage() {
     [activeItem?.description]
   );
 
+  const isSaved = Boolean(activeItem && savedIds.includes(activeItem.id));
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 antialiased">
-      <div className="pointer-events-none fixed right-4 top-5 z-50 flex w-full max-w-sm flex-col gap-2">
+    <div className="min-h-screen bg-slate-50 pb-24 text-slate-800 antialiased lg:pb-0">
+      {/* Toast */}
+      <div className="pointer-events-none fixed inset-x-3 top-4 z-50 flex flex-col gap-2 sm:inset-x-auto sm:right-4 sm:top-5 sm:w-full sm:max-w-sm">
         {toasts.map((t) => (
           <div
             key={t.id}
@@ -443,33 +456,33 @@ export default function RentalRoomDetailPage() {
         ))}
       </div>
 
+      {/* Lightbox */}
       {lightboxOpen && currentPhoto && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Xem ảnh phóng to"
           onClick={() => setLightboxOpen(false)}
-          className="fixed inset-0 z-50 flex flex-col bg-slate-950/55 text-white backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex flex-col bg-slate-950/90 text-white backdrop-blur-xs"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-6"
+            className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5 sm:px-6 sm:py-3"
           >
             <div className="min-w-0">
               <div className="truncate text-xs font-bold text-white sm:text-sm">
                 {currentPhoto.label || activeItem?.title}
               </div>
               <div className="text-[11px] text-slate-400">
-                Ảnh {safePhotoIndex + 1} / {gallery.length}
+                {safePhotoIndex + 1} / {gallery.length}
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => setLightboxZoomed((z) => !z)}
-                title={lightboxZoomed ? 'Thu nhỏ' : 'Phóng to'}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-white/20"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 text-xs font-bold text-white transition hover:bg-white/20"
               >
                 {lightboxZoomed ? <ZoomOut size={15} /> : <ZoomIn size={15} />}
                 <span className="hidden sm:inline">{lightboxZoomed ? 'Thu nhỏ' : 'Phóng to'}</span>
@@ -479,7 +492,7 @@ export default function RentalRoomDetailPage() {
                 type="button"
                 onClick={() => setLightboxOpen(false)}
                 aria-label="Đóng xem ảnh"
-                className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold text-white transition hover:border-rose-500 hover:bg-rose-600"
+                className="inline-flex h-9 items-center gap-1 rounded-full border border-white/15 bg-white/10 px-3 text-xs font-bold text-white transition hover:border-rose-500 hover:bg-rose-600"
               >
                 <X size={16} />
                 <span className="hidden sm:inline">Đóng</span>
@@ -487,7 +500,7 @@ export default function RentalRoomDetailPage() {
             </div>
           </div>
 
-          <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-8">
+          <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-3 sm:p-8">
             {gallery.length > 1 && (
               <button
                 type="button"
@@ -497,9 +510,9 @@ export default function RentalRoomDetailPage() {
                   setLightboxZoomed(false);
                 }}
                 aria-label="Ảnh trước"
-                className="fixed left-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-white/15 bg-slate-900/80 p-3 text-white shadow-lg transition hover:bg-teal-600 sm:left-6"
+                className="fixed left-2 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-slate-900/85 text-white shadow-lg transition hover:bg-teal-600 sm:left-6 sm:h-11 sm:w-11"
               >
-                <ChevronLeft size={24} />
+                <ChevronLeft size={22} />
               </button>
             )}
 
@@ -511,7 +524,7 @@ export default function RentalRoomDetailPage() {
                 autoPlay
                 playsInline
                 onClick={(e) => e.stopPropagation()}
-                className="max-h-[74vh] max-w-[92vw] rounded-xl bg-black shadow-2xl"
+                className="max-h-[70vh] max-w-[94vw] rounded-xl bg-black shadow-2xl"
               />
             ) : (
               <img
@@ -524,7 +537,7 @@ export default function RentalRoomDetailPage() {
                 className={`select-none rounded-xl object-contain shadow-2xl transition-transform duration-300 ${
                   lightboxZoomed
                     ? 'max-h-none max-w-none scale-125 cursor-zoom-out sm:scale-150'
-                    : 'max-h-[74vh] max-w-[92vw] cursor-zoom-in'
+                    : 'max-h-[70vh] max-w-[94vw] cursor-zoom-in'
                 }`}
               />
             )}
@@ -538,9 +551,9 @@ export default function RentalRoomDetailPage() {
                   setLightboxZoomed(false);
                 }}
                 aria-label="Ảnh tiếp theo"
-                className="fixed right-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-white/15 bg-slate-900/80 p-3 text-white shadow-lg transition hover:bg-teal-600 sm:right-6"
+                className="fixed right-2 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-slate-900/85 text-white shadow-lg transition hover:bg-teal-600 sm:right-6 sm:h-11 sm:w-11"
               >
-                <ChevronRight size={24} />
+                <ChevronRight size={22} />
               </button>
             )}
           </div>
@@ -548,7 +561,7 @@ export default function RentalRoomDetailPage() {
           {gallery.length > 1 && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="flex shrink-0 items-center justify-center gap-2 overflow-x-auto border-t border-white/10 bg-black/50 px-4 py-3"
+              className="flex shrink-0 items-center gap-2 overflow-x-auto border-t border-white/10 bg-black/60 px-3 py-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] sm:justify-center sm:px-4 sm:py-3"
             >
               {gallery.map((g, idx) => (
                 <button
@@ -558,7 +571,7 @@ export default function RentalRoomDetailPage() {
                     setPhotoIndex(idx);
                     setLightboxZoomed(false);
                   }}
-                  className={`h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 transition ${
+                  className={`h-12 w-16 shrink-0 overflow-hidden rounded-lg border-2 transition sm:h-14 sm:w-20 ${
                     idx === safePhotoIndex
                       ? 'scale-105 border-teal-400 opacity-100'
                       : 'border-transparent opacity-55 hover:opacity-90'
@@ -586,30 +599,42 @@ export default function RentalRoomDetailPage() {
         </div>
       )}
 
-      <section className="mx-auto max-w-7xl px-4 pb-12 pt-8 sm:px-6 sm:pt-10 lg:px-8">
-        <div className="rounded-3xl border border-slate-200 bg-white shadow-lg">
-          <div className="flex flex-col justify-between gap-3 rounded-t-3xl border-b border-slate-200 bg-slate-50 px-5 py-4 text-left sm:px-7 lg:flex-row lg:items-center">
-            <div>
-              <button
-                type="button"
-                onClick={() => navigate(-1)}
-                className="text-xs font-bold text-teal-700 hover:underline"
-              >
-                ← Quay lại
-              </button>
-              <h1 className="mt-0.5 text-xl font-extrabold text-slate-900 sm:text-2xl">
+      {/* Nội dung chính */}
+      <section className="mx-auto max-w-7xl px-3 pb-10 pt-4 sm:px-6 sm:pb-12 sm:pt-8 lg:px-8">
+        <div className="rounded-3xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-col gap-3 rounded-t-3xl border-b border-slate-200 bg-slate-50 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-7 sm:py-4">
+            <div className="min-w-0">
+              <div className="flex items-center justify-between gap-2 sm:block">
+                <button
+                  type="button"
+                  onClick={() => navigate(-1)}
+                  className="inline-flex min-h-[32px] items-center text-xs font-bold text-teal-700 hover:underline"
+                >
+                  ← Quay lại
+                </button>
+                <button
+                  type="button"
+                  disabled={savingFavorite || !activeItem}
+                  onClick={handleToggleSaved}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-rose-50 hover:text-rose-600 sm:hidden"
+                >
+                  {isSaved ? '♥ Đã lưu' : '♡ Lưu'}
+                </button>
+              </div>
+              <h1 className="mt-0.5 text-lg font-extrabold leading-snug text-slate-900 sm:text-2xl">
                 {loading
                   ? 'Đang tải chi tiết phòng trọ...'
                   : activeItem?.title || 'Không tìm thấy phòng trọ'}
               </h1>
             </div>
+
             <button
               type="button"
               disabled={savingFavorite || !activeItem}
               onClick={handleToggleSaved}
-              className="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-rose-50 hover:text-rose-600"
+              className="hidden shrink-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-rose-50 hover:text-rose-600 sm:inline-flex"
             >
-              {activeItem && savedIds.includes(activeItem.id) ? '♥ Đã lưu yêu thích' : '♡ Lưu yêu thích'}
+              {isSaved ? '♥ Đã lưu yêu thích' : '♡ Lưu yêu thích'}
             </button>
           </div>
 
@@ -618,8 +643,8 @@ export default function RentalRoomDetailPage() {
           ) : loading || !activeItem ? (
             <div className="p-12 text-center text-sm text-slate-400">Đang tải dữ liệu...</div>
           ) : (
-            <div className="grid grid-cols-1 gap-7 p-5 sm:p-7 lg:grid-cols-12">
-              <div className="space-y-6 lg:col-span-8">
+            <div className="grid grid-cols-1 gap-5 p-4 sm:gap-7 sm:p-7 lg:grid-cols-12">
+              <div className="min-w-0 space-y-5 sm:space-y-6 lg:col-span-8">
                 <div
                   onClick={() => setLightboxOpen(true)}
                   role="button"
@@ -631,7 +656,7 @@ export default function RentalRoomDetailPage() {
                     }
                   }}
                   title="Bấm để xem ảnh phóng to"
-                  className="group relative aspect-[16/9] cursor-zoom-in overflow-hidden rounded-2xl border border-slate-200 bg-slate-100"
+                  className="group relative aspect-[4/3] cursor-zoom-in overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 sm:aspect-[16/9]"
                 >
                   {isVideoMedia(currentPhoto) ? (
                     <video
@@ -657,7 +682,7 @@ export default function RentalRoomDetailPage() {
                       e.stopPropagation();
                       setLightboxOpen(true);
                     }}
-                    className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-slate-950/75 px-3 py-1.5 text-xs font-bold text-white shadow-md backdrop-blur-xs transition hover:bg-teal-700"
+                    className="absolute right-2.5 top-2.5 inline-flex items-center gap-1.5 rounded-full bg-slate-950/75 px-3 py-1.5 text-xs font-bold text-white shadow-md backdrop-blur-xs transition hover:bg-teal-700 sm:right-3 sm:top-3"
                   >
                     <ZoomIn size={14} />
                     <span>Phóng to</span>
@@ -667,38 +692,40 @@ export default function RentalRoomDetailPage() {
                     <>
                       <button
                         type="button"
+                        aria-label="Ảnh trước"
                         onClick={(e) => {
                           e.stopPropagation();
                           setPhotoIndex((i) => (i - 1 + gallery.length) % gallery.length);
                         }}
-                        className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-2.5 text-slate-800 shadow-md transition hover:bg-white"
+                        className="absolute left-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow-md transition hover:bg-white sm:left-3 sm:h-10 sm:w-10"
                       >
-                        <ChevronLeft size={20} />
+                        <ChevronLeft size={19} />
                       </button>
                       <button
                         type="button"
+                        aria-label="Ảnh tiếp theo"
                         onClick={(e) => {
                           e.stopPropagation();
                           setPhotoIndex((i) => (i + 1) % gallery.length);
                         }}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-2.5 text-slate-800 shadow-md transition hover:bg-white"
+                        className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow-md transition hover:bg-white sm:right-3 sm:h-10 sm:w-10"
                       >
-                        <ChevronRight size={20} />
+                        <ChevronRight size={19} />
                       </button>
                     </>
                   )}
 
-                  <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex items-center justify-between">
-                    <span className="rounded-full bg-slate-950/75 px-3 py-1 text-xs font-semibold text-white">
+                  <div className="pointer-events-none absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 sm:bottom-3 sm:left-3 sm:right-3">
+                    <span className="truncate rounded-full bg-slate-950/75 px-2.5 py-1 text-[11px] font-semibold text-white sm:px-3 sm:text-xs">
                       {currentPhoto?.label}
                     </span>
-                    <span className="rounded-full bg-slate-950/75 px-3 py-1 text-xs font-bold text-white">
-                      {safePhotoIndex + 1} / {gallery.length}
+                    <span className="shrink-0 rounded-full bg-slate-950/75 px-2.5 py-1 text-[11px] font-bold text-white sm:px-3 sm:text-xs">
+                      {safePhotoIndex + 1}/{gallery.length}
                     </span>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-4">
+                <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 pb-3.5 sm:gap-2 sm:pb-4">
                   <span className="rounded-full bg-teal-100 px-3 py-1 text-xs font-bold text-teal-800">
                     {activeItem.categoryLabel}
                   </span>
@@ -712,12 +739,12 @@ export default function RentalRoomDetailPage() {
                   )}
                 </div>
 
-                <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+                <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 sm:p-5">
                   <div className="text-sm font-extrabold text-slate-900">
                     Chi phí &amp; quy định thuê phòng trọ
                   </div>
-                  <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
-                    <div className="rounded-xl border border-slate-200 bg-white p-3">
+                  <div className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-3 sm:gap-3">
+                    <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3">
                       <div className="text-slate-500">Giá thuê tháng</div>
                       <div className="mt-0.5 text-sm font-extrabold text-red-700">
                         {formatVND(activeItem.monthlyRent)}/tháng
@@ -733,13 +760,13 @@ export default function RentalRoomDetailPage() {
                         </div>
                       )}
                     </div>
-                    <div className="rounded-xl border border-slate-200 bg-white p-3">
+                    <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3">
                       <div className="text-slate-500">Điện / Nước</div>
                       <div className="mt-0.5 font-bold text-slate-800">
                         {activeItem.electricityPrice} • {activeItem.waterPrice}
                       </div>
                     </div>
-                    <div className="rounded-xl border border-slate-200 bg-white p-3">
+                    <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3">
                       <div className="text-slate-500">Chính sách cọc</div>
                       <div className="mt-0.5 font-bold text-emerald-700">
                         {activeItem.depositPolicy}
@@ -748,12 +775,10 @@ export default function RentalRoomDetailPage() {
                   </div>
                 </div>
 
-                
-
                 {activeItem.amenities?.length > 0 && (
                   <div>
                     <div className="mb-2.5 flex items-center justify-between gap-2">
-                      <h2 className="text-base font-extrabold text-slate-900">
+                      <h2 className="text-sm font-extrabold text-slate-900 sm:text-base">
                         Tiện ích nổi bật
                       </h2>
                       {activeItem.amenities.length > 3 && (
@@ -786,44 +811,42 @@ export default function RentalRoomDetailPage() {
                     </div>
                   </div>
                 )}
+
                 <LocationMapCard
                   title={`Vị trí ${activeItem.title}`}
                   address={activeItem.address}
                   latitude={activeItem.latitude}
                   longitude={activeItem.longitude}
                 />
+
                 <div>
-                  <h2 className="mb-1 text-base font-extrabold text-slate-900">
+                  <h2 className="mb-1 text-sm font-extrabold text-slate-900 sm:text-base">
                     Mô tả phòng &amp; vị trí
                   </h2>
                   <p className="mb-2 text-xs font-semibold text-teal-700 sm:text-sm">
                     Địa chỉ: {activeItem.address}
                   </p>
-
-                  <details className="group">
-                    <summary className="relative cursor-pointer list-none text-sm leading-relaxed text-slate-600 [&::-webkit-details-marker]:hidden">
-                      <div className="relative">
-                        <div className="whitespace-pre-line line-clamp-3 group-open:line-clamp-none">
-                          {normalizedDescription}
-                        </div>
-
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-12 items-end justify-center bg-gradient-to-t from-white via-white/85 to-transparent pb-0.5 group-open:hidden">
-                          <span className="pointer-events-auto rounded-full border border-slate-200 bg-white/95 px-3 py-0.5 text-xs font-bold text-teal-700 shadow-2xs hover:underline">
-                            Xem thêm
-                          </span>
-                        </div>
-                      </div>
-
-                      <span className="mt-1.5 hidden text-xs font-bold text-teal-700 hover:underline group-open:inline-block">
-                        Thu gọn
-                      </span>
-                    </summary>
-                  </details>
+                  <div
+                    className={`whitespace-pre-line text-sm leading-relaxed text-slate-600 ${
+                      descExpanded ? '' : 'line-clamp-3'
+                    }`}
+                  >
+                    {normalizedDescription}
+                  </div>
+                  {normalizedDescription.length > 140 && (
+                    <button
+                      type="button"
+                      onClick={() => setDescExpanded((v) => !v)}
+                      className="mt-1.5 text-xs font-bold text-teal-700 hover:underline"
+                    >
+                      {descExpanded ? 'Thu gọn' : 'Xem thêm'}
+                    </button>
+                  )}
                 </div>
-                
               </div>
 
-              <div className="lg:col-span-4 lg:sticky lg:top-24 lg:self-start">
+              {/* Desktop Sticky Booking Card */}
+              <div className="hidden min-w-0 lg:col-span-4 lg:block lg:sticky lg:top-24 lg:self-start">
                 <form
                   onSubmit={handleViewingSubmit}
                   className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-5 shadow-xs"
@@ -845,7 +868,7 @@ export default function RentalRoomDetailPage() {
                         </div>
                       )}
                     </div>
-                    <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+                    <span className="shrink-0 rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
                       Còn {activeItem.availableRooms} phòng
                     </span>
                   </div>
@@ -861,10 +884,7 @@ export default function RentalRoomDetailPage() {
 
                   <div className="space-y-3">
                     <div>
-                      <label
-                        htmlFor="viewing-date"
-                        className="mb-1 block text-xs font-bold text-slate-700"
-                      >
+                      <label htmlFor="viewing-date" className="mb-1 block text-xs font-bold text-slate-700">
                         Ngày hẹn xem phòng
                       </label>
                       <input
@@ -873,22 +893,19 @@ export default function RentalRoomDetailPage() {
                         min={getDateOffset(0)}
                         value={viewDate}
                         onChange={(e) => setViewDate(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-teal-600"
+                        className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 outline-none focus:border-teal-600"
                       />
                     </div>
 
                     <div>
-                      <label
-                        htmlFor="viewing-slot"
-                        className="mb-1 block text-xs font-bold text-slate-700"
-                      >
+                      <label htmlFor="viewing-slot" className="mb-1 block text-xs font-bold text-slate-700">
                         Khung giờ xem phòng
                       </label>
                       <select
                         id="viewing-slot"
                         value={viewSlot}
                         onChange={(e) => setViewSlot(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-teal-600"
+                        className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 outline-none focus:border-teal-600"
                       >
                         <option value="09:00 - 10:30">09:00 - 10:30</option>
                         <option value="10:30 - 12:00">10:30 - 12:00</option>
@@ -902,7 +919,7 @@ export default function RentalRoomDetailPage() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full rounded-xl bg-teal-700 px-4 py-3 text-sm font-extrabold text-white shadow-md transition hover:bg-teal-800 disabled:opacity-60"
+                    className="w-full rounded-xl bg-teal-700 px-4 py-3 text-sm font-extrabold text-white shadow-md transition hover:bg-teal-800 active:scale-[0.99] disabled:opacity-60"
                   >
                     {submitting ? 'Đang gửi lịch hẹn...' : 'Đặt lịch xem phòng'}
                   </button>
@@ -912,13 +929,12 @@ export default function RentalRoomDetailPage() {
                   </p>
                 </form>
               </div>
-
-              
             </div>
           )}
 
+          {/* Danh sách tương tự giữ dạng lưới như cũ */}
           {!loading && otherFiltered.length > 0 && (
-            <div className="border-t border-slate-200 px-5 py-6 sm:px-7">
+            <div className="border-t border-slate-200 px-4 py-5 sm:px-7 sm:py-6">
               <h2 className="mb-4 text-base font-extrabold text-slate-900">
                 Phòng trọ &amp; căn hộ tương tự
               </h2>
@@ -949,6 +965,132 @@ export default function RentalRoomDetailPage() {
           )}
         </div>
       </section>
+
+      {/* Mobile Sticky Bottom Bar */}
+      {!loading && activeItem && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-md lg:hidden">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-baseline gap-1">
+                <span className="truncate text-base font-extrabold text-red-700">
+                  {formatVND(activeItem.monthlyRent)}
+                </span>
+                <span className="text-[11px] text-slate-500">/tháng</span>
+              </div>
+              <div className="truncate text-[11px] font-semibold text-emerald-700">
+                Còn {activeItem.availableRooms} phòng • {viewDate.slice(5)}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setMobileBookingOpen(true)}
+              className="shrink-0 rounded-xl bg-teal-700 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-teal-800 active:scale-[0.98]"
+            >
+              Đặt lịch xem phòng
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Bottom Sheet */}
+      {mobileBookingOpen && activeItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Đặt lịch xem phòng"
+          className="fixed inset-0 z-50 flex flex-col justify-end lg:hidden"
+        >
+          <div
+            className="absolute inset-0 bg-slate-950/55 backdrop-blur-[1px]"
+            onClick={() => setMobileBookingOpen(false)}
+          />
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const ok = await submitViewingBooking();
+              if (ok) setMobileBookingOpen(false);
+            }}
+            className="relative max-h-[85dvh] overflow-y-auto rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl"
+          >
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-300" />
+
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+              <div className="min-w-0">
+                <div className="text-base font-extrabold text-slate-900">Đặt lịch xem phòng</div>
+                <div className="truncate text-xs text-slate-500">{activeItem.title}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileBookingOpen(false)}
+                aria-label="Đóng"
+                className="rounded-lg bg-slate-100 p-1.5 text-slate-600"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="mt-4 flex items-baseline justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5">
+              <div>
+                <span className="text-lg font-extrabold text-red-700">
+                  {formatVND(activeItem.monthlyRent)}
+                </span>
+                <span className="text-xs text-slate-500">/tháng</span>
+              </div>
+              <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+                Còn {activeItem.availableRooms} phòng
+              </span>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              <div>
+                <label htmlFor="mobile-viewing-date" className="mb-1 block text-xs font-bold text-slate-700">
+                  Ngày hẹn xem phòng
+                </label>
+                <input
+                  id="mobile-viewing-date"
+                  type="date"
+                  min={getDateOffset(0)}
+                  value={viewDate}
+                  onChange={(e) => setViewDate(e.target.value)}
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-teal-600"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="mobile-viewing-slot" className="mb-1 block text-xs font-bold text-slate-700">
+                  Khung giờ xem phòng
+                </label>
+                <select
+                  id="mobile-viewing-slot"
+                  value={viewSlot}
+                  onChange={(e) => setViewSlot(e.target.value)}
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-teal-600"
+                >
+                  <option value="09:00 - 10:30">09:00 - 10:30</option>
+                  <option value="10:30 - 12:00">10:30 - 12:00</option>
+                  <option value="14:00 - 15:30">14:00 - 15:30</option>
+                  <option value="16:00 - 17:30">16:00 - 17:30</option>
+                  <option value="18:00 - 19:30">18:00 - 19:30</option>
+                </select>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="mt-5 w-full rounded-xl bg-teal-700 px-4 py-3 text-sm font-extrabold text-white shadow-md transition hover:bg-teal-800 disabled:opacity-60"
+            >
+              {submitting ? 'Đang gửi lịch hẹn...' : 'Xác nhận đặt lịch'}
+            </button>
+
+            <p className="mt-2.5 text-center text-[11px] text-slate-500">
+              {activeItem.depositPolicy}
+            </p>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,114 +1,51 @@
 import { useMemo, useState } from 'react';
-import { Ban, CheckCircle2, Edit3, Search, X } from 'lucide-react';
-import Button from '../../components/ui/Button';
+import { Ban, CheckCircle2, Edit3 } from 'lucide-react';
 import DataTable from '../../components/ui/DataTable';
+import BookingCalendarView from '../../components/bookings/BookingCalendarView';
+import BookingFilterBar from '../../components/bookings/BookingFilterBar';
+import BookingEditModal from '../../components/bookings/BookingEditModal';
+import BookingCancelModal from '../../components/bookings/BookingCancelModal';
 import { useAsyncData } from '../../hooks/useAsyncData';
-import { api, API_BASE_URL, getAuthToken } from '../../api';
-import { formatDateVN, formatVND } from '../../lib/utils';
+import { api } from '../../api';
+import { formatVND } from '../../lib/utils';
+import {
+  STATUS_OPTIONS,
+  getBookingTimeLabel,
+  getCustomerTotal,
+  getStatusMeta,
+  patchBookingRequest,
+  toInputDate,
+} from '../../lib/bookingHelpers';
 
-const STATUS_OPTIONS = [
-  { value: 'PENDING', label: 'Chờ xác nhận', badge: 'bg-amber-100 text-amber-800 border-amber-200' },
-  { value: 'CONFIRMED', label: 'Đã xác nhận', badge: 'bg-teal-100 text-teal-800 border-teal-200' },
-  { value: 'CHECKED_IN', label: 'Đã nhận phòng', badge: 'bg-sky-100 text-sky-800 border-sky-200' },
-  { value: 'COMPLETED', label: 'Hoàn thành', badge: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
-  { value: 'CANCELLED', label: 'Đã hủy', badge: 'bg-rose-100 text-rose-800 border-rose-200' },
-  { value: 'NO_SHOW', label: 'Khách không đến', badge: 'bg-slate-200 text-slate-700 border-slate-300' },
-];
-
-function getStatusMeta(status) {
-  const key = String(status || 'CONFIRMED').toUpperCase();
-  return (
-    STATUS_OPTIONS.find((s) => s.value === key) || {
-      value: key,
-      label: key,
-      badge: 'bg-slate-100 text-slate-700 border-slate-200',
-    }
-  );
-}
-
-function toInputDate(val) {
-  if (!val) return '';
-  const d = new Date(val);
-  if (Number.isNaN(d.getTime())) return String(val).slice(0, 10);
-  return d.toISOString().slice(0, 10);
-}
-
-function getBookingTimeLabel(row) {
-  if (row.bookingType === 'VIEWING') {
-    return `${formatDateVN(row.viewingSchedule?.appointmentTime)} ${
-      row.viewingSchedule?.timeSlot ? `(${row.viewingSchedule.timeSlot})` : ''
-    }`;
-  }
-  if (row.stayBookingMode === 'HOURLY' && row.hourlyBooking) {
-    return `${formatDateVN(row.hourlyBooking.bookingDate)} • ${
-      row.hourlyBooking.checkInTime || ''
-    } (${row.hourlyBooking.durationHours}h)`;
-  }
-  return `${formatDateVN(row.overnightOrDailyBooking?.checkInDate)} → ${formatDateVN(
-    row.overnightOrDailyBooking?.checkOutDate
-  )}`;
-}
-
-function getBookingTotal(row) {
-  if (row.bookingType !== 'STAY') return 0;
-  if (row.profitSummary?.customerTotal !== undefined) return row.profitSummary.customerTotal;
-  if (row.stayBookingMode === 'HOURLY') return row.hourlyBooking?.estimatedTotal || 0;
-  return row.overnightOrDailyBooking?.estimatedTotal || 0;
-}
-
-async function patchBookingRequest(path, body) {
-  if (path.endsWith('/status') && api.bookings?.updateStatus) {
-    const id = path.replace('/bookings/', '').replace('/status', '');
-    return api.bookings.updateStatus(id, body);
-  }
-  if (!path.endsWith('/status') && api.bookings?.update) {
-    const id = path.replace('/bookings/', '');
-    return api.bookings.update(id, body);
-  }
-  const token = getAuthToken();
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(body),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.success === false) {
-    throw new Error(json.message || 'Cập nhật đơn đặt phòng thất bại.');
-  }
-  return json;
-}
+const EMPTY_EDIT_FORM = {
+  fullName: '',
+  phone: '',
+  email: '',
+  status: 'CONFIRMED',
+  bookingDate: '',
+  checkInTime: '',
+  checkOutTime: '',
+  durationHours: 2,
+  checkInDate: '',
+  checkOutDate: '',
+  appointmentDate: '',
+  timeSlot: '',
+  note: '',
+};
 
 export default function BookingsPage() {
   const [phone, setPhone] = useState('');
   const [submittedPhone, setSubmittedPhone] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [viewMode, setViewMode] = useState('TABLE'); // 'TABLE' | 'CALENDAR'
   const [reloadTick, setReloadTick] = useState(0);
   const [updatingId, setUpdatingId] = useState('');
   const [feedback, setFeedback] = useState({ type: '', text: '' });
 
-  // Modal chỉnh sửa
   const [editingRow, setEditingRow] = useState(null);
-  const [editForm, setEditForm] = useState({
-    fullName: '',
-    phone: '',
-    email: '',
-    status: 'CONFIRMED',
-    bookingDate: '',
-    checkInTime: '',
-    checkOutTime: '',
-    durationHours: 2,
-    checkInDate: '',
-    checkOutDate: '',
-    appointmentDate: '',
-    timeSlot: '',
-    note: '',
-  });
+  const [editForm, setEditForm] = useState(EMPTY_EDIT_FORM);
   const [savingEdit, setSavingEdit] = useState(false);
 
-  // Modal hủy đơn
   const [cancellingRow, setCancellingRow] = useState(null);
   const [cancelReason, setCancelReason] = useState('');
   const [submittingCancel, setSubmittingCancel] = useState(false);
@@ -174,13 +111,8 @@ export default function BookingsPage() {
       const payload = {
         status: editForm.status,
         note: editForm.note,
-        guestInfo: {
-          fullName: editForm.fullName,
-          phone: editForm.phone,
-          email: editForm.email,
-        },
+        guestInfo: { fullName: editForm.fullName, phone: editForm.phone, email: editForm.email },
       };
-
       if (editingRow.bookingType === 'VIEWING') {
         payload.viewingSchedule = {
           ...(editForm.appointmentDate ? { appointmentTime: `${editForm.appointmentDate}T09:00:00` } : {}),
@@ -200,7 +132,6 @@ export default function BookingsPage() {
           checkOutDate: editForm.checkOutDate,
         };
       }
-
       await patchBookingRequest(`/bookings/${editingRow._id}`, payload);
       notify(`Đã lưu chỉnh sửa đơn #${editingRow.bookingCode}`);
       setEditingRow(null);
@@ -257,8 +188,7 @@ export default function BookingsPage() {
         row.bookingType === 'STAY' ? (
           <div>
             <div className="font-medium text-slate-800">
-              Phòng {row.selectedSelection?.roomNumber || '—'} •{' '}
-              {row.selectedSelection?.packageName || '—'}
+              Phòng {row.selectedSelection?.roomNumber || '—'} • {row.selectedSelection?.packageName || '—'}
             </div>
             <div className="text-xs text-slate-500">
               {row.stayBookingMode} • Lợi nhuận +
@@ -278,7 +208,7 @@ export default function BookingsPage() {
       render: (row) =>
         row.bookingType === 'STAY' ? (
           <div>
-            <div className="font-semibold text-slate-900">{formatVND(getBookingTotal(row))}</div>
+            <div className="font-semibold text-slate-900">{formatVND(getCustomerTotal(row))}</div>
             {row.profitSummary?.platformProfit !== undefined && (
               <div className="text-xs font-medium text-emerald-700">
                 Lợi nhuận: +{formatVND(row.profitSummary.platformProfit)}
@@ -349,58 +279,19 @@ export default function BookingsPage() {
 
   return (
     <div className="space-y-6">
-      
-
-      {/* Bộ lọc trạng thái */}
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setStatusFilter('ALL')}
-          className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-            statusFilter === 'ALL'
-              ? 'bg-slate-900 text-white'
-              : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          Tất cả ({(data || []).length})
-        </button>
-        {STATUS_OPTIONS.map((opt) => {
-          const count = (data || []).filter(
-            (x) => String(x.status || 'CONFIRMED').toUpperCase() === opt.value
-          ).length;
-          return (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => setStatusFilter(opt.value)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                statusFilter === opt.value
-                  ? 'bg-teal-700 text-white'
-                  : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              {opt.label} ({count})
-            </button>
-          );
-        })}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            setSubmittedPhone(phone.trim());
-          }}
-          className="flex gap-2"
-        >
-          <input
-            placeholder="Tra cứu theo SĐT..."
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-          />
-          <Button type="submit">
-            <Search size={16} /> Tìm
-          </Button>
-        </form>
-      </div>
+      <BookingFilterBar
+        bookings={data || []}
+        statusFilter={statusFilter}
+        onStatusFilterChange={setStatusFilter}
+        phone={phone}
+        onPhoneChange={setPhone}
+        onSearchSubmit={(e) => {
+          e.preventDefault();
+          setSubmittedPhone(phone.trim());
+        }}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+      />
 
       {feedback.text && (
         <div
@@ -419,224 +310,42 @@ export default function BookingsPage() {
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-slate-400">
           Đang tải...
         </div>
+      ) : viewMode === 'CALENDAR' ? (
+        <BookingCalendarView
+          bookings={filteredData}
+          statusOptions={STATUS_OPTIONS}
+          role="ADMIN"
+          updatingId={updatingId}
+          onQuickStatusChange={handleQuickStatusChange}
+          onEditBooking={openEditModal}
+          onCancelBooking={(row) => {
+            setCancellingRow(row);
+            setCancelReason('');
+          }}
+        />
       ) : (
         <DataTable columns={columns} data={filteredData} />
       )}
 
-      {/* MODAL CHỈNH SỬA ĐẶT PHÒNG */}
-      {editingRow && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h2 className="text-base font-extrabold text-slate-900">
-                  Chỉnh sửa đơn #{editingRow.bookingCode}
-                </h2>
-                <p className="text-xs text-slate-500">{editingRow.accommodationId?.title || ''}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingRow(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
-              >
-                <X size={18} />
-              </button>
-            </div>
+      <BookingEditModal
+        row={editingRow}
+        form={editForm}
+        onChange={setEditForm}
+        onClose={() => setEditingRow(null)}
+        onSubmit={handleSaveEdit}
+        saving={savingEdit}
+        includeEmail
+        notePlaceholder="Ghi chú nội bộ hoặc yêu cầu của khách..."
+      />
 
-            <form onSubmit={handleSaveEdit} className="mt-4 space-y-3.5 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block font-bold text-slate-700">Tên khách hàng</label>
-                  <input
-                    required
-                    value={editForm.fullName}
-                    onChange={(e) => setEditForm((f) => ({ ...f, fullName: e.target.value }))}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-bold text-slate-700">Số điện thoại</label>
-                  <input
-                    required
-                    value={editForm.phone}
-                    onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block font-bold text-slate-700">Trạng thái đơn</label>
-                <select
-                  value={editForm.status}
-                  onChange={(e) => setEditForm((f) => ({ ...f, status: e.target.value }))}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
-                >
-                  {STATUS_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {editingRow.bookingType === 'VIEWING' ? (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="mb-1 block font-bold text-slate-700">Ngày hẹn xem</label>
-                    <input
-                      type="date"
-                      value={editForm.appointmentDate}
-                      onChange={(e) =>
-                        setEditForm((f) => ({ ...f, appointmentDate: e.target.value }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block font-bold text-slate-700">Khung giờ hẹn</label>
-                    <input
-                      value={editForm.timeSlot}
-                      onChange={(e) => setEditForm((f) => ({ ...f, timeSlot: e.target.value }))}
-                      placeholder="VD: 09:00 - 10:00"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    />
-                  </div>
-                </div>
-              ) : editingRow.stayBookingMode === 'HOURLY' ? (
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <label className="mb-1 block font-bold text-slate-700">Ngày nhận phòng</label>
-                    <input
-                      type="date"
-                      value={editForm.bookingDate}
-                      onChange={(e) => setEditForm((f) => ({ ...f, bookingDate: e.target.value }))}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block font-bold text-slate-700">Giờ đến</label>
-                    <input
-                      value={editForm.checkInTime}
-                      onChange={(e) => setEditForm((f) => ({ ...f, checkInTime: e.target.value }))}
-                      placeholder="14:00"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block font-bold text-slate-700">Số giờ thuê</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={24}
-                      value={editForm.durationHours}
-                      onChange={(e) =>
-                        setEditForm((f) => ({ ...f, durationHours: Number(e.target.value) }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    />
-                  </div>
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="mb-1 block font-bold text-slate-700">Ngày nhận phòng</label>
-                    <input
-                      type="date"
-                      value={editForm.checkInDate}
-                      onChange={(e) => setEditForm((f) => ({ ...f, checkInDate: e.target.value }))}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block font-bold text-slate-700">Ngày trả phòng</label>
-                    <input
-                      type="date"
-                      value={editForm.checkOutDate}
-                      onChange={(e) => setEditForm((f) => ({ ...f, checkOutDate: e.target.value }))}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    />
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <label className="mb-1 block font-bold text-slate-700">Ghi chú xử lý</label>
-                <textarea
-                  rows={2}
-                  value={editForm.note}
-                  onChange={(e) => setEditForm((f) => ({ ...f, note: e.target.value }))}
-                  placeholder="Ghi chú nội bộ hoặc yêu cầu của khách..."
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setEditingRow(null)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                >
-                  Đóng
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingEdit}
-                  className="rounded-lg bg-teal-700 px-4 py-2 text-xs font-bold text-white hover:bg-teal-800 disabled:opacity-60"
-                >
-                  {savingEdit ? 'Đang lưu...' : 'Lưu thay đổi'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL XÁC NHẬN HỦY ĐẶT PHÒNG */}
-      {cancellingRow && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-            <h2 className="text-base font-extrabold text-rose-700">
-              Hủy đặt phòng #{cancellingRow.bookingCode}
-            </h2>
-            <p className="mt-1 text-xs text-slate-600">
-              Sau khi hủy, khung giờ/ngày của phòng{' '}
-              <strong>{cancellingRow.selectedSelection?.roomNumber || ''}</strong> sẽ được mở lại cho khách khác đặt.
-            </p>
-
-            <form onSubmit={handleConfirmCancel} className="mt-4 space-y-3 text-xs">
-              <div>
-                <label className="mb-1 block font-bold text-slate-700">Lý do hủy đơn</label>
-                <textarea
-                  rows={3}
-                  required
-                  value={cancelReason}
-                  onChange={(e) => setCancelReason(e.target.value)}
-                  placeholder="VD: Khách báo hủy lịch, phòng bảo trì đột xuất..."
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setCancellingRow(null)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 font-bold text-slate-700 hover:bg-slate-50"
-                >
-                  Quay lại
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingCancel}
-                  className="rounded-lg bg-rose-600 px-4 py-2 font-bold text-white hover:bg-rose-700 disabled:opacity-60"
-                >
-                  {submittingCancel ? 'Đang hủy...' : 'Xác nhận hủy đơn'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <BookingCancelModal
+        row={cancellingRow}
+        reason={cancelReason}
+        onReasonChange={setCancelReason}
+        onClose={() => setCancellingRow(null)}
+        onConfirm={handleConfirmCancel}
+        submitting={submittingCancel}
+      />
     </div>
   );
 }

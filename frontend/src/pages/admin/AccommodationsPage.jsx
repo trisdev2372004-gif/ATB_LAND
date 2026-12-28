@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Plus,
   Pencil,
@@ -26,20 +26,25 @@ import LocationSelector from '../../components/ui/LocationSelector';
 import { useAsyncData } from '../../hooks/useAsyncData';
 import { api } from '../../api';
 import { formatVND } from '../../lib/utils';
-
-const CHECK_IN_OPTIONS = [
-  { value: 'RECEPTION_24_7', label: 'Sảnh lễ tân 24/7' },
-  { value: 'SELF_CHECKIN', label: 'Tự check-in' },
-  { value: 'CONTACT_HOST', label: 'Liên hệ chủ nhà' },
-  { value: 'EXPRESS_CHECKIN', label: 'Check-in nhanh' },
-];
-
-const CHECK_IN_LABELS = {
-  RECEPTION_24_7: 'Lễ tân 24/7',
-  SELF_CHECKIN: 'Tự check-in',
-  CONTACT_HOST: 'Liên hệ chủ nhà',
-  EXPRESS_CHECKIN: 'Check-in nhanh',
-};
+import {
+  CHECK_IN_LABELS,
+  CHECK_IN_OPTIONS,
+  ROOM_TYPES,
+  buildComboPayload,
+  createEmptyRoomTypeDraft,
+  createEmptyUnitDraft,
+  deleteRatePackageRequest,
+  deleteRoomTypeRequest,
+  getVideoPosterUrl,
+  isVideoMedia,
+  normalizeMediaList,
+  resolveEffectiveGuests,
+  updateRatePackageRequest,
+} from '../../lib/accommodationHelpers';
+import {
+  AutoResizeTextarea,
+  MediaCaptionVisibilityEditor,
+} from '../../components/accommodations/AccommodationSharedUI';
 
 const VIEWER_STATUS_META = {
   ACTIVE: {
@@ -55,8 +60,6 @@ const VIEWER_STATUS_META = {
     badgeClass: 'border border-slate-300 bg-slate-100 text-slate-700',
   },
 };
-
-const ROOM_TYPES = ['STANDARD', 'SUPERIOR', 'DELUXE', 'EXECUTIVE', 'SUITE', 'VILLA', 'BUNGALOW'];
 
 const INITIAL_ACC_FORM = {
   title: '',
@@ -80,59 +83,6 @@ const INITIAL_ACC_FORM = {
   amenityIds: [],
   media: [],
 };
-
-function resolveEffectiveGuests(roomTypeObj, unitObj = null) {
-  const baseAdults = Number(roomTypeObj?.maxAdults ?? 2);
-  const baseChildren = Number(roomTypeObj?.maxChildren ?? 1);
-  const baseTotal = Number(roomTypeObj?.maxGuests ?? baseAdults + baseChildren);
-
-  if (!unitObj) return Math.max(1, baseTotal);
-  if (unitObj.maxGuests !== '' && unitObj.maxGuests !== null && unitObj.maxGuests !== undefined) {
-    return Math.max(1, Number(unitObj.maxGuests));
-  }
-  const uAdults =
-    unitObj.maxAdults !== '' && unitObj.maxAdults !== null && unitObj.maxAdults !== undefined
-      ? Number(unitObj.maxAdults)
-      : baseAdults;
-  const uChildren =
-    unitObj.maxChildren !== '' && unitObj.maxChildren !== null && unitObj.maxChildren !== undefined
-      ? Number(unitObj.maxChildren)
-      : baseChildren;
-  return Math.max(1, uAdults + uChildren);
-}
-
-const createEmptyUnitDraft = (index = 1) => ({
-  id: `unit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-  roomNumber: `P.${200 + index}`,
-  floor: 2,
-  maxAdults: '',
-  maxChildren: '',
-  maxGuests: '',
-  packageName: 'theo ngày',
-  bookingMode: 'DAILY',
-  baseHours: 2,
-  price: 550000,
-  extraHourPrice: 50000,
-  overnightStartTime: '19:00',
-  overnightEndTime: '12:00',
-  minDays: 1,
-  includedServices: 'Wifi miễn phí, Nước suối',
-});
-
-const createEmptyRoomTypeDraft = (index = 1) => ({
-  id: `rt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-  name: index === 1 ? 'Deluxe Tiêu Chuẩn' : '',
-  roomCode: '',
-  roomType: 'DELUXE',
-  area: 30,
-  maxAdults: 2,
-  maxChildren: 1,
-  maxGuests: 3,
-  bedType: '1 Giường đôi King',
-  amenityIds: [],
-  media: [],
-  units: [createEmptyUnitDraft(1)],
-});
 
 const INITIAL_RT_FORM = {
   name: '',
@@ -187,277 +137,6 @@ const INITIAL_PKG_FORM = {
   includedServices: 'Ăn sáng, Dọn phòng hằng ngày',
 };
 
-function getVideoPosterUrl(url = '') {
-  const clean = String(url || '').trim();
-  if (!clean) return '';
-  if (clean.includes('/video/upload/')) {
-    const [base, query] = clean.split('?');
-    const withFrame = base.replace('/video/upload/', '/video/upload/so_1/');
-    const asJpg = /\.(mp4|mov|webm|mkv|avi)$/i.test(withFrame)
-      ? withFrame.replace(/\.(mp4|mov|webm|mkv|avi)$/i, '.jpg')
-      : `${withFrame}.jpg`;
-    return query ? `${asJpg}?${query}` : asJpg;
-  }
-  return '';
-}
-
-function normalizeMediaList(rawMedia = [], fallbackTitle = '') {
-  if (!Array.isArray(rawMedia)) return [];
-  const normalized = rawMedia
-    .map((m) => {
-      if (!m) return null;
-      if (typeof m === 'string') {
-        return { url: m, caption: fallbackTitle, isCover: false, isVisible: true };
-      }
-      if (!m.url) return null;
-      return {
-        ...m,
-        url: m.url,
-        caption: typeof m.caption === 'string' ? m.caption : '',
-        isCover: Boolean(m.isCover),
-        isVisible: m.isVisible === false ? false : true,
-      };
-    })
-    .filter(Boolean);
-
-  if (normalized.length > 0 && !normalized.some((x) => x.isCover)) {
-    normalized[0].isCover = true;
-  }
-  return normalized;
-}
-
-function isVideoMedia(itemOrUrl = '') {
-  if (typeof itemOrUrl === 'object' && itemOrUrl !== null) {
-    if (itemOrUrl.type === 'video') return true;
-    return isVideoMedia(itemOrUrl.url || '');
-  }
-  const url = String(itemOrUrl || '');
-  return /\.(mp4|mov|webm|mkv|avi)(\?|$)/i.test(url) || url.includes('/video/upload/');
-}
-
-function MediaCaptionVisibilityEditor({
-  mediaList = [],
-  onChange,
-  label = 'Caption & chọn ảnh hiển thị',
-}) {
-  const items = normalizeMediaList(mediaList);
-
-  if (items.length === 0) {
-    return (
-      <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs text-slate-400">
-        Tải hoặc thêm ảnh ở khung phía trên để nhập <b>caption</b> và chọn ảnh nào được hiển thị.
-      </div>
-    );
-  }
-
-  function updateCaption(index, captionText) {
-    onChange(items.map((item, idx) => (idx === index ? { ...item, caption: captionText } : item)));
-  }
-
-  function toggleVisible(index) {
-    const next = items.map((item, idx) => {
-      if (idx !== index) return item;
-      const nextVisible = item.isVisible === false ? true : false;
-      return { ...item, isVisible: nextVisible, isCover: !nextVisible ? false : item.isCover };
-    });
-    if (!next.some((x) => x.isCover)) {
-      const firstVisibleIdx = next.findIndex((x) => x.isVisible !== false);
-      if (firstVisibleIdx !== -1) next[firstVisibleIdx].isCover = true;
-    }
-    onChange(next);
-  }
-
-  function setCoverPhoto(index) {
-    onChange(
-      items.map((item, idx) => ({
-        ...item,
-        isVisible: idx === index ? true : item.isVisible,
-        isCover: idx === index,
-      }))
-    );
-  }
-
-  function setAllVisibility(visible) {
-    onChange(
-      items.map((item, idx) => ({
-        ...item,
-        isVisible: visible,
-        isCover: visible ? item.isCover || idx === 0 : false,
-      }))
-    );
-  }
-
-  const visibleCount = items.filter((x) => x.isVisible !== false).length;
-
-  return (
-    <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div className="text-xs font-extrabold text-slate-800">{label}</div>
-          <div className="text-[11px] text-slate-500">
-            Đang chọn hiển thị <b>{visibleCount}/{items.length}</b> ảnh • Nhập chú thích cho từng ảnh
-          </div>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setAllVisibility(true)}
-            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-teal-700 hover:bg-teal-50"
-          >
-            Chọn tất cả
-          </button>
-          <button
-            type="button"
-            onClick={() => setAllVisibility(false)}
-            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
-          >
-            Bỏ chọn tất cả
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-        {items.map((item, idx) => {
-          const isShown = item.isVisible !== false;
-          const isVideo = isVideoMedia(item);
-          return (
-            <div
-              key={`${item.url}-${item._id || idx}`}
-              className={`flex items-start gap-3 rounded-xl border p-2.5 transition ${
-                isShown
-                  ? 'border-teal-200 bg-white shadow-2xs'
-                  : 'border-slate-200/80 bg-slate-100/70 opacity-70'
-              }`}
-            >
-              {isVideo ? (
-                <video
-                  src={item.url}
-                  muted
-                  playsInline
-                  preload="metadata"
-                  className="h-16 w-20 shrink-0 rounded-lg border border-slate-200 bg-slate-950 object-cover"
-                />
-              ) : (
-                <img
-                  src={item.url}
-                  alt={item.caption || `Media ${idx + 1}`}
-                  className="h-16 w-20 shrink-0 rounded-lg border border-slate-200 object-cover"
-                />
-              )}
-
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <div className="flex items-center justify-between gap-1.5">
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-bold text-slate-800">
-                    <input
-                      type="checkbox"
-                      checked={isShown}
-                      onChange={() => toggleVisible(idx)}
-                      className="h-3.5 w-3.5 rounded accent-teal-700"
-                    />
-                    <span>Hiển thị {isVideo ? 'video' : 'ảnh'}</span>
-                  </label>
-
-                  <button
-                    type="button"
-                    onClick={() => setCoverPhoto(idx)}
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
-                      item.isCover
-                        ? 'bg-amber-100 text-amber-800 ring-1 ring-amber-300'
-                        : 'bg-slate-100 text-slate-500 hover:bg-amber-50 hover:text-amber-700'
-                    }`}
-                  >
-                    <Star size={10} className={item.isCover ? 'fill-current' : ''} />
-                    <span>{item.isCover ? 'Ảnh bìa' : 'Đặt bìa'}</span>
-                  </button>
-                </div>
-
-                <input
-                  type="text"
-                  value={item.caption || ''}
-                  onChange={(e) => updateCaption(idx, e.target.value)}
-                  placeholder="Nhập caption cho ảnh / video..."
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800 outline-none focus:border-teal-600"
-                />
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function buildComboPayload(raw) {
-  const mode = String(raw.bookingMode || 'DAILY').toUpperCase();
-  const baseHours = Math.max(1, Number(raw.baseHours || 2));
-  return {
-    name: String(raw.name || '').trim(),
-    bookingMode: mode,
-    baseHours: mode === 'HOURLY' ? baseHours : 2,
-    minHours: mode === 'HOURLY' ? baseHours : 2,
-    price: Math.max(0, Number(raw.price || 0)),
-    extraHourPrice: mode === 'HOURLY' ? Math.max(0, Number(raw.extraHourPrice || 0)) : 0,
-    overnightStartTime: raw.overnightStartTime || '19:00',
-    overnightEndTime: raw.overnightEndTime || '12:00',
-    minDays: mode === 'DAILY' ? Math.max(1, Number(raw.minDays || 1)) : 1,
-    includedServices: String(raw.includedServices || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean),
-  };
-}
-
-async function deleteRoomTypeRequest(roomTypeId) {
-  if (typeof api.roomTypes.remove === 'function') return api.roomTypes.remove(roomTypeId);
-  if (typeof api.roomTypes.delete === 'function') return api.roomTypes.delete(roomTypeId);
-  throw new Error('API xóa hạng phòng chưa được cấu hình');
-}
-
-async function updateRatePackageRequest(roomTypeId, unitId, packageId, payload) {
-  if (typeof api.roomTypes.updateRatePackage === 'function') {
-    return api.roomTypes.updateRatePackage(roomTypeId, unitId, packageId, payload);
-  }
-  if (typeof api.roomTypes.updatePackage === 'function') {
-    return api.roomTypes.updatePackage(roomTypeId, unitId, packageId, payload);
-  }
-  throw new Error('API sửa gói giá chưa được cấu hình');
-}
-
-async function deleteRatePackageRequest(roomTypeId, unitId, packageId) {
-  if (typeof api.roomTypes.removeRatePackage === 'function') {
-    return api.roomTypes.removeRatePackage(roomTypeId, unitId, packageId);
-  }
-  if (typeof api.roomTypes.deleteRatePackage === 'function') {
-    return api.roomTypes.deleteRatePackage(roomTypeId, unitId, packageId);
-  }
-  if (typeof api.roomTypes.removePackage === 'function') {
-    return api.roomTypes.removePackage(roomTypeId, unitId, packageId);
-  }
-  throw new Error('API xóa gói giá chưa được cấu hình');
-}
-
-function AutoResizeTextarea({ value, onChange, minRows = 3, className = '', ...props }) {
-  const textareaRef = useRef(null);
-
-  useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
-
-  return (
-    <textarea
-      ref={textareaRef}
-      rows={minRows}
-      value={value}
-      onChange={onChange}
-      className={`resize-none overflow-hidden ${className}`}
-      {...props}
-    />
-  );
-}
-
 export default function AccommodationsPage() {
   const formRef = useRef(null);
   const [categoryFilter, setCategoryFilter] = useState('ALL');
@@ -466,7 +145,7 @@ export default function AccommodationsPage() {
   const [showAccForm, setShowAccForm] = useState(false);
   const [editingAccId, setEditingAccId] = useState(null);
 
-  const [initialRoomTypes, setInitialRoomTypes] = useState([createEmptyRoomTypeDraft(1)]);
+  const [initialRoomTypes, setInitialRoomTypes] = useState([createEmptyRoomTypeDraft(1, 550000)]);
 
   const [expandedAccId, setExpandedAccId] = useState(null);
   const [roomTypesByAcc, setRoomTypesByAcc] = useState({});
@@ -564,7 +243,7 @@ export default function AccommodationsPage() {
   function openCreateAccForm() {
     setEditingAccId(null);
     setAccForm(INITIAL_ACC_FORM);
-    setInitialRoomTypes([createEmptyRoomTypeDraft(1)]);
+    setInitialRoomTypes([createEmptyRoomTypeDraft(1, 550000)]);
     setShowAccForm(true);
     setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   }
@@ -611,11 +290,11 @@ export default function AccommodationsPage() {
     setShowAccForm(false);
     setEditingAccId(null);
     setAccForm(INITIAL_ACC_FORM);
-    setInitialRoomTypes([createEmptyRoomTypeDraft(1)]);
+    setInitialRoomTypes([createEmptyRoomTypeDraft(1, 550000)]);
   }
 
   function addInitialRoomType() {
-    setInitialRoomTypes((prev) => [...prev, createEmptyRoomTypeDraft(prev.length + 1)]);
+    setInitialRoomTypes((prev) => [...prev, createEmptyRoomTypeDraft(prev.length + 1, 550000)]);
   }
 
   function removeInitialRoomType(rtIndex) {
@@ -647,7 +326,7 @@ export default function AccommodationsPage() {
     setInitialRoomTypes((prev) =>
       prev.map((rt, idx) =>
         idx === rtIndex
-          ? { ...rt, units: [...rt.units, createEmptyUnitDraft(rt.units.length + 1)] }
+          ? { ...rt, units: [...rt.units, createEmptyUnitDraft(rt.units.length + 1, 550000)] }
           : rt
       )
     );
@@ -728,11 +407,7 @@ export default function AccommodationsPage() {
           ...(m._id ? { _id: m._id } : {}),
           url: m.url,
           publicId: m.publicId || '',
-          type:
-            m.type ||
-            (/\.(mp4|mov|webm)(\?|$)/i.test(m.url) || m.url.includes('/video/upload/')
-              ? 'video'
-              : 'image'),
+          type: m.type || (isVideoMedia(m) ? 'video' : 'image'),
           caption: String(m.caption || accForm.title.trim() || '').trim(),
           isCover: Boolean(m.isCover),
           isVisible: m.isVisible !== false,
@@ -751,11 +426,7 @@ export default function AccommodationsPage() {
               .map((m) => ({
                 url: m.url,
                 publicId: m.publicId || '',
-                type:
-                  m.type ||
-                  (/\.(mp4|mov|webm)(\?|$)/i.test(m.url) || m.url.includes('/video/upload/')
-                    ? 'video'
-                    : 'image'),
+                type: m.type || (isVideoMedia(m) ? 'video' : 'image'),
                 caption: String(m.caption || rtTitle).trim(),
                 isCover: Boolean(m.isCover),
                 isVisible: m.isVisible !== false,
@@ -1694,6 +1365,29 @@ export default function AccommodationsPage() {
                       </div>
                     </div>
 
+                    <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/50 p-3">
+                      <span className="block text-xs font-bold text-slate-700">
+                        Ảnh / Video của hạng phòng #{rtIdx + 1}
+                      </span>
+                      <MediaUploader
+                        mediaList={rt.media}
+                        onChange={(nextMedia) =>
+                          updateInitialRoomType(rtIdx, {
+                            media: normalizeMediaList(nextMedia, rt.name),
+                          })
+                        }
+                      />
+                      {rt.media.length > 0 && (
+                        <MediaCaptionVisibilityEditor
+                          mediaList={rt.media}
+                          label={`Caption & hiển thị ảnh hạng ${rt.name || `#${rtIdx + 1}`}`}
+                          onChange={(nextMedia) =>
+                            updateInitialRoomType(rtIdx, { media: nextMedia })
+                          }
+                        />
+                      )}
+                    </div>
+
                     <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-3">
                       <div className="flex items-center justify-between">
                         <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
@@ -1872,6 +1566,41 @@ export default function AccommodationsPage() {
                               />
                             </div>
                           </div>
+
+                          {unit.bookingMode === 'HOURLY' && (
+                            <div className="grid grid-cols-2 gap-2 pt-1 sm:max-w-md">
+                              <div>
+                                <label className="mb-1 block text-[11px] font-bold text-amber-900">
+                                  Số giờ
+                                </label>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  value={unit.baseHours}
+                                  onChange={(e) =>
+                                    updateInitialUnit(rtIdx, uIdx, { baseHours: e.target.value })
+                                  }
+                                  className="w-full rounded-lg border border-amber-300 bg-amber-50/40 px-2.5 py-1 text-xs"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-[11px] font-bold text-amber-900">
+                                  Phụ thu giờ thêm (VNĐ/h)
+                                </label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={unit.extraHourPrice}
+                                  onChange={(e) =>
+                                    updateInitialUnit(rtIdx, uIdx, {
+                                      extraHourPrice: e.target.value,
+                                    })
+                                  }
+                                  className="w-full rounded-lg border border-amber-300 bg-amber-50/40 px-2.5 py-1 text-xs"
+                                />
+                              </div>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -1922,6 +1651,7 @@ export default function AccommodationsPage() {
               label: acc.status || 'Không rõ trạng thái',
               badgeClass: 'border border-slate-200 bg-slate-100 text-slate-700',
             };
+            const rate = acc.pricing?.defaultProfitPercent ?? 10;
 
             return (
               <div
@@ -1999,8 +1729,23 @@ export default function AccommodationsPage() {
                           </span>
                         )}
                         <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-                          <Percent size={12} /> +{acc.pricing?.defaultProfitPercent ?? 10}%
+                          <Percent size={12} /> +{rate}%
                         </span>
+                        <span className="inline-flex items-center gap-1 font-semibold text-slate-600">
+                          <Eye size={12} className="text-teal-700" />
+                          Hiển thị {visibleMedia.length}/{(acc.media || []).length} ảnh
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {(acc.checkInTypes || []).map((t) => (
+                          <span
+                            key={t}
+                            className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-700"
+                          >
+                            <KeyRound size={11} /> {CHECK_IN_LABELS[t] || t}
+                          </span>
+                        ))}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 pt-2">
@@ -2188,6 +1933,119 @@ export default function AccommodationsPage() {
                           </div>
                         </div>
 
+                        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
+                          <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                              Loại đầu tiên
+                            </label>
+                            <select
+                              value={rtForm.bookingMode}
+                              onChange={(e) => setRtForm({ ...rtForm, bookingMode: e.target.value })}
+                              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                            >
+                              <option value="DAILY">Theo Ngày (DAILY)</option>
+                              <option value="HOURLY">Theo Giờ (HOURLY)</option>
+                              <option value="OVERNIGHT">Qua Đêm (OVERNIGHT)</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                              Tên gói *
+                            </label>
+                            <input
+                              required
+                              value={rtForm.packageName}
+                              onChange={(e) => setRtForm({ ...rtForm, packageName: e.target.value })}
+                              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                              Giá gốc (VNĐ) *
+                            </label>
+                            <input
+                              type="number"
+                              min="0"
+                              required
+                              value={rtForm.price}
+                              onChange={(e) => setRtForm({ ...rtForm, price: e.target.value })}
+                              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
+                            />
+                          </div>
+                          {rtForm.bookingMode === 'HOURLY' && (
+                            <>
+                              <div>
+                                <label className="mb-1 block text-xs font-bold text-slate-700">
+                                  Số giờ (VD: 2, 4)
+                                </label>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  value={rtForm.baseHours}
+                                  onChange={(e) => setRtForm({ ...rtForm, baseHours: e.target.value })}
+                                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-xs font-bold text-slate-700">
+                                  Phụ thu giờ thêm
+                                </label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={rtForm.extraHourPrice}
+                                  onChange={(e) => setRtForm({ ...rtForm, extraHourPrice: e.target.value })}
+                                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                                />
+                              </div>
+                            </>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          {(data?.amenities || []).map((am) => {
+                            const checked = rtForm.amenityIds.includes(am._id);
+                            return (
+                              <button
+                                type="button"
+                                key={am._id}
+                                onClick={() =>
+                                  setRtForm({
+                                    ...rtForm,
+                                    amenityIds: checked
+                                      ? rtForm.amenityIds.filter((id) => id !== am._id)
+                                      : [...rtForm.amenityIds, am._id],
+                                  })
+                                }
+                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs ${
+                                  checked
+                                    ? 'border-teal-600 bg-teal-50 text-teal-700'
+                                    : 'border-slate-200 bg-white text-slate-600'
+                                }`}
+                              >
+                                <Sparkles size={12} /> {am.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <MediaUploader
+                          mediaList={rtForm.media}
+                          onChange={(nextMedia) =>
+                            setRtForm((prev) => ({
+                              ...prev,
+                              media: normalizeMediaList(nextMedia, prev.name),
+                            }))
+                          }
+                        />
+                        <MediaCaptionVisibilityEditor
+                          mediaList={rtForm.media}
+                          label="Caption & chọn ảnh hiển thị cho hạng phòng"
+                          onChange={(nextMedia) =>
+                            setRtForm((prev) => ({ ...prev, media: nextMedia }))
+                          }
+                        />
+
                         <div className="flex justify-end gap-2">
                           <Button
                             type="button"
@@ -2213,6 +2071,10 @@ export default function AccommodationsPage() {
                           const rtEffectiveGuests = resolveEffectiveGuests(rt);
                           const isAddingUnitHere = unitFormTargetRtId === rt._id;
                           const isEditingRtHere = editingRtId === rt._id;
+                          const isEditingMedia = mediaTargetRt?._id === rt._id;
+                          const visibleRtMedia = (rt.media || []).filter(
+                            (m) => m.isVisible !== false
+                          );
 
                           return (
                             <div
@@ -2254,9 +2116,30 @@ export default function AccommodationsPage() {
                                       setUnitFormTargetRtId(isAddingUnitHere ? null : rt._id);
                                       setEditingRtId(null);
                                       setEditingUnitTarget(null);
+                                      resetPackagePanel();
+                                      setMediaTargetRt(null);
                                     }}
                                   >
                                     <DoorOpen size={14} /> Thêm phòng
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    className="px-3 py-1.5 text-xs"
+                                    onClick={() => {
+                                      if (isEditingMedia) setMediaTargetRt(null);
+                                      else {
+                                        setMediaTargetRt(rt);
+                                        setRtMediaDraft(normalizeMediaList(rt.media || [], rt.name));
+                                        setUnitFormTargetRtId(null);
+                                        setEditingRtId(null);
+                                        setEditingUnitTarget(null);
+                                        resetPackagePanel();
+                                      }
+                                    }}
+                                  >
+                                    <ImageIcon size={13} /> Ảnh phòng ({visibleRtMedia.length}/
+                                    {(rt.media || []).length})
                                   </Button>
                                   <Button
                                     type="button"
@@ -2460,12 +2343,47 @@ export default function AccommodationsPage() {
                                 </form>
                               )}
 
+                              {isEditingMedia && (
+                                <form
+                                  onSubmit={(e) => handleSaveRoomTypeMedia(e, acc._id)}
+                                  className="space-y-3 rounded-xl bg-indigo-50/40 p-3.5"
+                                >
+                                  <MediaUploader
+                                    mediaList={rtMediaDraft}
+                                    onChange={(nextMedia) =>
+                                      setRtMediaDraft(normalizeMediaList(nextMedia, rt.name))
+                                    }
+                                  />
+                                  <MediaCaptionVisibilityEditor
+                                    mediaList={rtMediaDraft}
+                                    label="Caption & chọn ảnh hiển thị của hạng phòng"
+                                    onChange={setRtMediaDraft}
+                                  />
+                                  <div className="flex justify-end gap-2">
+                                    <Button
+                                      type="button"
+                                      variant="secondary"
+                                      className="text-xs"
+                                      onClick={() => setMediaTargetRt(null)}
+                                    >
+                                      Đóng
+                                    </Button>
+                                    <Button type="submit" className="text-xs">
+                                      Lưu ảnh phòng
+                                    </Button>
+                                  </div>
+                                </form>
+                              )}
+
                               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                                 {(rt.roomUnits || []).map((unit) => {
                                   const unitGuests = resolveEffectiveGuests(rt, unit);
                                   const isEditingUnitHere =
                                     editingUnitTarget?.roomTypeId === rt._id &&
                                     editingUnitTarget?.unitId === unit._id;
+                                  const isPanelOpenHere =
+                                    pkgTarget?.roomTypeId === rt._id &&
+                                    pkgTarget?.unitId === unit._id;
 
                                   return (
                                     <div
@@ -2495,6 +2413,15 @@ export default function AccommodationsPage() {
                                             className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-amber-50 hover:text-amber-800"
                                           >
                                             <Pencil size={11} /> Sửa phòng
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              openAddPackageForm(rt._id, unit._id, 'HOURLY')
+                                            }
+                                            className="inline-flex items-center gap-1 rounded bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-700 hover:bg-teal-100"
+                                          >
+                                            <PackagePlus size={12} /> Thêm Gói
                                           </button>
                                         </div>
                                       </div>
@@ -2612,18 +2539,120 @@ export default function AccommodationsPage() {
                                       )}
 
                                       <div className="mt-2 space-y-1.5">
-                                        {(unit.ratePackages || []).map((pkg) => (
-                                          <div
-                                            key={pkg._id}
-                                            className="flex items-center justify-between rounded-lg border border-slate-200 bg-white p-2 text-xs"
-                                          >
-                                            <span>{pkg.name}</span>
-                                            <span className="font-bold text-emerald-700">
-                                              {formatVND(pkg.customerPrice ?? pkg.price)}
-                                            </span>
-                                          </div>
-                                        ))}
+                                        {(unit.ratePackages || []).map((pkg) => {
+                                          const hostPrice = Number(pkg.price || 0);
+                                          const customerPrice =
+                                            pkg.customerPrice ??
+                                            Math.round(hostPrice * (1 + rate / 100));
+                                          return (
+                                            <div
+                                              key={pkg._id}
+                                              className="rounded-lg border border-slate-200 bg-white p-2 text-xs"
+                                            >
+                                              <div className="flex justify-between font-semibold">
+                                                <span>{pkg.name}</span>
+                                                <span className="text-emerald-700">
+                                                  {formatVND(customerPrice)}
+                                                </span>
+                                              </div>
+                                              <div className="text-[11px] text-slate-500">
+                                                Gốc: {formatVND(hostPrice)} (+
+                                                {pkg.effectiveProfitPercent ?? rate}%)
+                                                {pkg.bookingMode === 'HOURLY' &&
+                                                  ` • ${pkg.baseHours || pkg.minHours || 2}h, thêm ${formatVND(
+                                                    pkg.extraHourPrice || 0
+                                                  )}/h`}
+                                                {pkg.bookingMode === 'OVERNIGHT' &&
+                                                  ` • ${pkg.overnightStartTime || '19:00'} → ${
+                                                    pkg.overnightEndTime || '12:00'
+                                                  }`}
+                                              </div>
+                                              <div className="mt-1.5 flex items-center justify-end gap-2 border-t border-slate-100 pt-1">
+                                                <button
+                                                  type="button"
+                                                  onClick={() =>
+                                                    openEditPackageForm(rt._id, unit._id, pkg)
+                                                  }
+                                                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-teal-700 hover:bg-teal-50"
+                                                >
+                                                  <Pencil size={11} /> Sửa
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  disabled={submitting}
+                                                  onClick={() =>
+                                                    handleDeletePackage(rt._id, unit._id, pkg, acc._id)
+                                                  }
+                                                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                                                >
+                                                  <Trash2 size={11} /> Xóa
+                                                </button>
+                                              </div>
+                                            </div>
+                                          );
+                                        })}
                                       </div>
+
+                                      {isPanelOpenHere && (
+                                        <form
+                                          onSubmit={(e) => handleSavePackage(e, acc._id)}
+                                          className="mt-2 space-y-2 rounded-lg border border-teal-200 bg-white p-2.5"
+                                        >
+                                          <div className="text-[11px] font-extrabold uppercase text-teal-800">
+                                            {editingPkgId ? 'Sửa giá' : 'Thêm giá mới'}
+                                          </div>
+                                          <input
+                                            required
+                                            placeholder="Tên gói"
+                                            value={pkgForm.name}
+                                            onChange={(e) =>
+                                              setPkgForm({ ...pkgForm, name: e.target.value })
+                                            }
+                                            className="w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                                          />
+                                          <div className="grid grid-cols-2 gap-1.5">
+                                            <select
+                                              value={pkgForm.bookingMode}
+                                              onChange={(e) =>
+                                                setPkgForm({
+                                                  ...pkgForm,
+                                                  bookingMode: e.target.value,
+                                                })
+                                              }
+                                              className="rounded border border-slate-300 px-2 py-1 text-xs"
+                                            >
+                                              <option value="DAILY">DAILY</option>
+                                              <option value="HOURLY">HOURLY</option>
+                                              <option value="OVERNIGHT">OVERNIGHT</option>
+                                            </select>
+                                            <input
+                                              type="number"
+                                              required
+                                              value={pkgForm.price}
+                                              onChange={(e) =>
+                                                setPkgForm({ ...pkgForm, price: e.target.value })
+                                              }
+                                              className="rounded border border-slate-300 px-2 py-1 text-xs"
+                                            />
+                                          </div>
+                                          <div className="flex justify-end gap-1.5">
+                                            <button
+                                              type="button"
+                                              onClick={resetPackagePanel}
+                                              className="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100"
+                                            >
+                                              Hủy
+                                            </button>
+                                            <Button
+                                              type="submit"
+                                              disabled={submitting}
+                                              className="py-1 text-xs"
+                                            >
+                                              {editingPkgId ? 'Cập nhật' : 'Lưu'}
+                                            </Button>
+                                          </div>
+                                        </form>
+                                      )}
                                     </div>
                                   );
                                 })}
