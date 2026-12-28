@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, CircleUserRound, X } from 'lucide-react';
 import { api } from '../../api/index';
 import { formatDateVN } from '../../lib/utils';
 
@@ -16,29 +16,44 @@ async function saveBasicProfile(userId, payload) {
   throw new Error('Chưa cấu hình API cập nhật thông tin cá nhân');
 }
 
-export default function ProfileIdentityCard({ user, role, refreshUser, notify }) {
+function sanitizeAvatarInput(rawUrl) {
+  const val = String(rawUrl || '').trim();
+  if (!val) return '';
+  if (/^https?:\/\//i.test(val) || val.startsWith('/')) return val;
+  return null;
+}
+
+export default function ProfileIdentityCard({
+  user,
+  role,
+  refreshUser,
+  onAvatarUpdated,
+  notify,
+}) {
   const userId = String(user?._id || user?.id || '');
+  const currentAvatarUrl = String(user?.avatar || user?.avatarUrl || '').trim();
+
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [imgError, setImgError] = useState(false);
   const [form, setForm] = useState({
     fullName: '',
     phone: '',
+    avatar: '',
   });
+
+  useEffect(() => {
+    setImgError(false);
+  }, [currentAvatarUrl]);
 
   useEffect(() => {
     if (!user) return;
     setForm({
       fullName: user.fullName || '',
       phone: user.phone || '',
+      avatar: currentAvatarUrl,
     });
-  }, [user]);
-
-  const initialChar =
-    String(user?.fullName || 'U')
-      .trim()
-      .split(/\s+/)
-      .pop()?.[0]
-      ?.toUpperCase() || 'U';
+  }, [user, currentAvatarUrl]);
 
   async function handleSave(e) {
     e.preventDefault();
@@ -46,13 +61,26 @@ export default function ProfileIdentityCard({ user, role, refreshUser, notify })
       notify('Vui lòng nhập đầy đủ họ tên và số điện thoại.', true);
       return;
     }
+
+    const cleanAvatar = sanitizeAvatarInput(form.avatar);
+    if (cleanAvatar === null) {
+      notify('URL avatar không hợp lệ (chỉ hỗ trợ http/https hoặc /...).', true);
+      return;
+    }
+
     setSaving(true);
     try {
-      await saveBasicProfile(userId, {
+      const payload = {
         fullName: form.fullName.trim(),
         phone: form.phone.trim(),
-      });
-      if (typeof refreshUser === 'function') await refreshUser();
+        avatar: cleanAvatar,
+      };
+      await saveBasicProfile(userId, payload);
+      if (typeof onAvatarUpdated === 'function') {
+        await onAvatarUpdated(cleanAvatar);
+      } else if (typeof refreshUser === 'function') {
+        await refreshUser();
+      }
       setEditing(false);
       notify('Đã cập nhật thông tin cơ bản!');
     } catch (err) {
@@ -62,12 +90,24 @@ export default function ProfileIdentityCard({ user, role, refreshUser, notify })
     }
   }
 
+  const previewAvatar = editing ? sanitizeAvatarInput(form.avatar) || '' : currentAvatarUrl;
+  const showAvatarImg = Boolean(previewAvatar) && !imgError;
+
   return (
     <div className="space-y-4">
       {/* Card Avatar nền xanh đậm giống mẫu */}
       <div className="flex flex-col items-center justify-center rounded-2xl bg-[#0A2540] px-6 py-8 text-center text-white shadow-sm">
-        <div className="flex h-28 w-28 items-center justify-center rounded-full border-4 border-white bg-blue-600 text-4xl font-extrabold text-white shadow-md">
-          {initialChar}
+        <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-full   text-teal-00 shadow-md">
+          {showAvatarImg ? (
+            <img
+              src={previewAvatar}
+              alt={user?.fullName || 'Ảnh đại diện'}
+              onError={() => setImgError(true)}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <CircleUserRound size={100} strokeWidth={1} />
+          )}
         </div>
         <h2 className="mt-4 text-lg font-extrabold tracking-tight">
           {user?.fullName || 'Người dùng ATB LAND'}
@@ -118,12 +158,45 @@ export default function ProfileIdentityCard({ user, role, refreshUser, notify })
               />
             </div>
 
+            <div>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="block text-xs font-bold text-slate-700">URL ảnh đại diện</label>
+                {form.avatar && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImgError(false);
+                      setForm({ ...form, avatar: '' });
+                    }}
+                    className="text-[11px] font-semibold text-rose-600 hover:underline"
+                  >
+                    Xóa ảnh
+                  </button>
+                )}
+              </div>
+              <input
+                type="url"
+                value={form.avatar}
+                onChange={(e) => {
+                  setImgError(false);
+                  setForm({ ...form, avatar: e.target.value });
+                }}
+                placeholder="https://... (để trống sẽ dùng icon mặc định)"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-blue-600"
+              />
+            </div>
+
             <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => {
                   setEditing(false);
-                  setForm({ fullName: user?.fullName || '', phone: user?.phone || '' });
+                  setImgError(false);
+                  setForm({
+                    fullName: user?.fullName || '',
+                    phone: user?.phone || '',
+                    avatar: currentAvatarUrl,
+                  });
                 }}
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
               >

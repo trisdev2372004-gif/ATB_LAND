@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Menu, ShieldCheck, LogOut } from 'lucide-react';
+import { Menu, ShieldCheck, LogOut, CircleUserRound } from 'lucide-react';
 import { BG_STORAGE_KEY } from './Sidebar';
 
 function checkIsImageBackground(detail) {
@@ -96,7 +96,7 @@ export default function Header({ onMobileMenuClick, pageTitle = 'Tổng quan' })
           }`}
         >
           <ShieldCheck size={14} />
-          {user?.role || 'HOST'}
+          {user?.role}
         </span>
 
         <span
@@ -110,11 +110,11 @@ export default function Header({ onMobileMenuClick, pageTitle = 'Tổng quan' })
         <div
           className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold ${
             isImageBg
-              ? 'bg-white text-slate-900'
+              ? 'bg-transparent text-white'
               : 'bg-blue-600 text-white'
           }`}
         >
-          {initial}
+        <CircleUserRound size={35} strokeWidth={1.5} />
         </div>
 
         <button

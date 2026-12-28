@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ShieldCheck, CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
@@ -15,8 +15,23 @@ export default function ProfilePage() {
   const role = rawRole === 'USER' ? 'GUEST' : rawRole;
 
   const [activeSection, setActiveSection] = useState('overview');
+  const [avatarOverride, setAvatarOverride] = useState(null);
   const [toast, setToast] = useState(null);
   const timerRef = useRef(null);
+
+  const effectiveUser = useMemo(() => {
+    if (!user) return user;
+    if (avatarOverride === null) return user;
+    return {
+      ...user,
+      avatar: avatarOverride,
+      avatarUrl: avatarOverride,
+    };
+  }, [user, avatarOverride]);
+
+  useEffect(() => {
+    setAvatarOverride(null);
+  }, [user?.avatar, user?.avatarUrl]);
 
   function notify(message, isError = false) {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -31,6 +46,15 @@ export default function ProfilePage() {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
   }, []);
+
+  async function handleAvatarUpdated(nextAvatarUrl) {
+    const cleanUrl = String(nextAvatarUrl || '').trim();
+    setAvatarOverride(cleanUrl);
+    if (typeof refreshUser === 'function') {
+      await refreshUser().catch(() => null);
+    }
+    notify(cleanUrl ? 'Đã cập nhật ảnh đại diện!' : 'Đã gỡ ảnh đại diện, về mặc định.');
+  }
 
   function handleLogout() {
     if (typeof logout === 'function') logout();
@@ -89,9 +113,10 @@ export default function ProfilePage() {
           {/* Cột trái */}
           <aside className="w-full shrink-0 space-y-4 lg:w-80">
             <ProfileIdentityCard
-              user={user}
+              user={effectiveUser}
               role={role}
               refreshUser={refreshUser}
+              onAvatarUpdated={handleAvatarUpdated}
               notify={notify}
             />
 
@@ -106,7 +131,7 @@ export default function ProfilePage() {
           {/* Cột phải */}
           <main className="min-w-0 flex-1 space-y-6">
             <ProfileSectionsPanel
-              user={user}
+              user={effectiveUser}
               role={role}
               activeSection={activeSection}
               onSelectSection={setActiveSection}
@@ -115,7 +140,7 @@ export default function ProfilePage() {
             />
 
             {(activeSection === 'overview' || activeSection === 'security') && (
-              <ProfileSecurityCard user={user} notify={notify} />
+              <ProfileSecurityCard user={effectiveUser} notify={notify} />
             )}
           </main>
         </div>

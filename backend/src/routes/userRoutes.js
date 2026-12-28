@@ -11,7 +11,8 @@ import {
   forgotPassword,
   resetPassword,
   deleteUser,
-  getHostPromotionSummary
+  getHostPromotionSummary,
+  updateMyAvatar,
 } from '../controllers/userController.js';
 import { authenticate, authorize } from '../middlewares/Auth.js';
 
@@ -24,7 +25,8 @@ router.post('/users/reset-password', resetPassword);
 // User / Host / Admin tự đổi mật khẩu (yêu cầu nhập lại mật khẩu cũ)
 router.post('/users/me/change-password', authenticate, changeMyPassword);
 router.patch('/users/me/change-password', authenticate, changeMyPassword);
-
+router.patch('/users/me/avatar', authenticate, updateMyAvatar);
+router.put('/users/me/avatar', authenticate, updateMyAvatar);
 // Admin quản lý người dùng & đổi mật khẩu user
 router.get('/users', authenticate, authorize('ADMIN'), getAllUsers);
 router.post('/users', authenticate, authorize('ADMIN'), createUser);
