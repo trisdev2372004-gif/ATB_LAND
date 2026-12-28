@@ -654,7 +654,7 @@ export default function GuesthousesPage() {
                   const val = Number(e.target.value);
                   setBudgetMin(Math.min(val, budgetMax));
                 }}
-                className="mt-1 h-1.5 w-full cursor-pointer accent-blue-600"
+                className="mt-1 h-1.5 w-full cursor-pointer accent-teal-600"
               />
             </div>
 
@@ -673,7 +673,7 @@ export default function GuesthousesPage() {
                   const val = Number(e.target.value);
                   setBudgetMax(Math.max(val, budgetMin));
                 }}
-                className="mt-1 h-1.5 w-full cursor-pointer accent-blue-600"
+                className="mt-1 h-1.5 w-full cursor-pointer accent-teal-600"
               />
             </div>
           </div>
@@ -707,7 +707,7 @@ export default function GuesthousesPage() {
 
         <div className="px-4 py-4">
           <div className="mb-2 flex items-center gap-1.5 text-sm font-bold text-slate-900">
-            <Sparkles size={15} className="shrink-0 text-blue-600" />
+            <Sparkles size={15} className="shrink-0 text-teal-600" />
             <span>Bộ lọc thông minh</span>
           </div>
           <label htmlFor="smart-filter-input" className="block text-xs font-medium text-slate-600">

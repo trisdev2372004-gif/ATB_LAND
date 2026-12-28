@@ -298,7 +298,7 @@ export default function SearchFilterForm({
           setBackendAmenities(res.data);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       cancelled = true;
     };
@@ -397,17 +397,17 @@ export default function SearchFilterForm({
 
     const refs = isStuck
       ? {
-          CITY: stickyCityRef,
-          WARD: stickyWardRef,
-          DATE: stickyDateRef,
-          GUEST: stickyGuestRef,
-        }
+        CITY: stickyCityRef,
+        WARD: stickyWardRef,
+        DATE: stickyDateRef,
+        GUEST: stickyGuestRef,
+      }
       : {
-          CITY: inlineCityRef,
-          WARD: inlineWardRef,
-          DATE: inlineDateRef,
-          GUEST: inlineGuestRef,
-        };
+        CITY: inlineCityRef,
+        WARD: inlineWardRef,
+        DATE: inlineDateRef,
+        GUEST: inlineGuestRef,
+      };
 
     const formEl = isStuck ? stickyFormRef.current : inlineFormRef.current;
 
@@ -624,9 +624,8 @@ export default function SearchFilterForm({
           </div>
 
           <div
-            className={`mt-3 space-y-1 overflow-y-auto pr-1 ${
-              isSheet ? 'max-h-[45vh]' : 'max-h-64'
-            }`}
+            className={`mt-3 space-y-1 overflow-y-auto pr-1 ${isSheet ? 'max-h-[45vh]' : 'max-h-64'
+              }`}
           >
             <button
               type="button"
@@ -635,11 +634,10 @@ export default function SearchFilterForm({
                 setCityQuery('');
                 setActiveTab('WARD');
               }}
-              className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition ${
-                currentCity === 'ALL'
+              className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition ${currentCity === 'ALL'
                   ? 'bg-teal-50 text-teal-800'
                   : 'text-slate-700 hover:bg-slate-100'
-              }`}
+                }`}
             >
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-teal-700">
                 <MapPin size={16} />
@@ -661,11 +659,10 @@ export default function SearchFilterForm({
                       setWardQuery('');
                       setActiveTab('WARD');
                     }}
-                    className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition ${
-                      selected
+                    className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition ${selected
                         ? 'bg-teal-50 text-teal-800'
                         : 'text-slate-700 hover:bg-slate-100'
-                    }`}
+                      }`}
                   >
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-teal-700">
                       <MapPin size={16} />
@@ -713,9 +710,8 @@ export default function SearchFilterForm({
           </div>
 
           <div
-            className={`mt-3 space-y-1 overflow-y-auto pr-1 ${
-              isSheet ? 'max-h-[45vh]' : 'max-h-64'
-            }`}
+            className={`mt-3 space-y-1 overflow-y-auto pr-1 ${isSheet ? 'max-h-[45vh]' : 'max-h-64'
+              }`}
           >
             <button
               type="button"
@@ -724,11 +720,10 @@ export default function SearchFilterForm({
                 setWardQuery('');
                 setActiveTab('DATE');
               }}
-              className={`flex w-full items-center rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition ${
-                currentDistrict === 'ALL'
+              className={`flex w-full items-center rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition ${currentDistrict === 'ALL'
                   ? 'bg-teal-50 text-teal-800'
                   : 'text-slate-700 hover:bg-slate-100'
-              }`}
+                }`}
             >
               Bất cứ phường nào
             </button>
@@ -745,11 +740,10 @@ export default function SearchFilterForm({
                       setWardQuery('');
                       setActiveTab('DATE');
                     }}
-                    className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition ${
-                      selected
+                    className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition ${selected
                         ? 'bg-teal-50 text-teal-800'
                         : 'text-slate-700 hover:bg-slate-100'
-                    }`}
+                      }`}
                   >
                     <span className="truncate">{wardName}</span>
                   </button>
@@ -839,15 +833,14 @@ export default function SearchFilterForm({
                   type="button"
                   disabled={isPast}
                   onClick={() => handleDayClick(day.iso)}
-                  className={`flex h-10 w-full items-center justify-center text-xs transition ${shapeClass} ${
-                    isSelected
+                  className={`flex h-10 w-full items-center justify-center text-xs transition ${shapeClass} ${isSelected
                       ? 'bg-[#222222] font-bold text-white'
                       : isPast
                         ? 'cursor-not-allowed text-slate-300 line-through'
                         : !day.isCurrentMonth
                           ? 'text-slate-400 hover:bg-slate-100'
                           : 'font-medium text-slate-800 hover:bg-slate-100'
-                  }`}
+                    }`}
                 >
                   {String(day.date.getDate()).padStart(2, '0')}
                 </button>
@@ -1013,13 +1006,12 @@ export default function SearchFilterForm({
             ref={cityRef}
             type="button"
             onClick={() => setActiveTab((prev) => (prev === 'CITY' ? null : 'CITY'))}
-            className={`flex-1 truncate rounded-full px-4 py-2 text-left text-sm font-semibold transition ${
-              activeTab === 'CITY'
+            className={`flex-1 truncate rounded-full px-4 py-2 text-left text-sm font-semibold transition ${activeTab === 'CITY'
                 ? 'bg-slate-100 text-slate-900'
                 : currentCity && currentCity !== 'ALL'
                   ? 'text-slate-900 hover:bg-slate-50'
                   : 'text-slate-500 hover:bg-slate-50'
-            }`}
+              }`}
           >
             {cityDisplayLabel}
           </button>
@@ -1030,13 +1022,12 @@ export default function SearchFilterForm({
             ref={wardRef}
             type="button"
             onClick={() => setActiveTab((prev) => (prev === 'WARD' ? null : 'WARD'))}
-            className={`flex-1 truncate rounded-full px-4 py-2 text-left text-sm font-semibold transition ${
-              activeTab === 'WARD'
+            className={`flex-1 truncate rounded-full px-4 py-2 text-left text-sm font-semibold transition ${activeTab === 'WARD'
                 ? 'bg-slate-100 text-slate-900'
                 : currentDistrict && currentDistrict !== 'ALL'
                   ? 'text-slate-900 hover:bg-slate-50'
                   : 'text-slate-500 hover:bg-slate-50'
-            }`}
+              }`}
           >
             {wardDisplayLabel}
           </button>
@@ -1047,13 +1038,12 @@ export default function SearchFilterForm({
             ref={dateRef}
             type="button"
             onClick={() => setActiveTab((prev) => (prev === 'DATE' ? null : 'DATE'))}
-            className={`flex-1 truncate rounded-full px-4 py-2 text-center text-sm font-semibold transition ${
-              activeTab === 'DATE'
+            className={`flex-1 truncate rounded-full px-4 py-2 text-center text-sm font-semibold transition ${activeTab === 'DATE'
                 ? 'bg-slate-100 text-slate-900'
                 : currentCheckIn
                   ? 'text-slate-900 hover:bg-slate-50'
                   : 'text-slate-500 hover:bg-slate-50'
-            }`}
+              }`}
           >
             {dateDisplayLabel}
           </button>
@@ -1065,11 +1055,10 @@ export default function SearchFilterForm({
               ref={guestRef}
               type="button"
               onClick={() => setActiveTab((prev) => (prev === 'GUEST' ? null : 'GUEST'))}
-              className={`truncate rounded-full px-4 py-2 text-center text-sm transition ${
-                activeTab === 'GUEST'
+              className={`truncate rounded-full px-4 py-2 text-center text-sm transition ${activeTab === 'GUEST'
                   ? 'bg-slate-100 text-slate-900'
                   : 'text-slate-700 hover:bg-slate-50'
-              }`}
+                }`}
             >
               <span className="font-bold text-slate-900">{currentGuests}</span> người
             </button>
@@ -1091,122 +1080,120 @@ export default function SearchFilterForm({
   const popoverNode =
     !isMobile && !modalOpen && activeTab && typeof document !== 'undefined'
       ? createPortal(
-          <div
-            ref={popoverRef}
-            style={{
-              position: 'fixed',
-              top: coords.top,
-              left: coords.left,
-              width: coords.width,
-              zIndex: 9999,
-            }}
-            className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl"
-          >
-            {renderTabContent(activeTab, false)}
-          </div>,
-          document.body
-        )
+        <div
+          ref={popoverRef}
+          style={{
+            position: 'fixed',
+            top: coords.top,
+            left: coords.left,
+            width: coords.width,
+            zIndex: 9999,
+          }}
+          className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl"
+        >
+          {renderTabContent(activeTab, false)}
+        </div>,
+        document.body
+      )
       : null;
 
   // Mobile Bottom Sheet
   const mobileSheetNode =
     isMobile && !modalOpen && mobileSheetOpen && typeof document !== 'undefined'
       ? createPortal(
-          <div className="fixed inset-0 z-[10000] flex flex-col justify-end sm:hidden">
-            {/* Backdrop */}
-            <div
-              className="absolute inset-0 bg-slate-900/45 backdrop-blur-[2px]"
-              onClick={() => setMobileSheetOpen(false)}
-            />
+        <div className="fixed inset-0 z-[10000] flex flex-col justify-end sm:hidden">
+          {/* Backdrop */}
+          <div
+            className="absolute inset-0 bg-slate-900/45 backdrop-blur-[2px]"
+            onClick={() => setMobileSheetOpen(false)}
+          />
 
-            {/* Sheet */}
-            <div className="relative flex max-h-[88dvh] flex-col rounded-t-3xl bg-white shadow-2xl">
-              {/* Drag handle + Header */}
-              <div className="shrink-0 border-b border-slate-100 px-4 pb-3 pt-2.5">
-                <div className="mx-auto mb-2.5 h-1.5 w-10 rounded-full bg-slate-300" />
-                <div className="flex items-center justify-between">
-                  <span className="text-base font-extrabold text-slate-900">
-                    Tìm kiếm chỗ nghỉ
-                  </span>
+          {/* Sheet */}
+          <div className="relative flex max-h-[88dvh] flex-col rounded-t-3xl bg-white shadow-2xl">
+            {/* Drag handle + Header */}
+            <div className="shrink-0 border-b border-slate-100 px-4 pb-3 pt-2.5">
+              <div className="mx-auto mb-2.5 h-1.5 w-10 rounded-full bg-slate-300" />
+              <div className="flex items-center justify-between">
+                <span className="text-base font-extrabold text-slate-900">
+                  Tìm kiếm chỗ nghỉ
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMobileSheetOpen(false)}
+                  aria-label="Đóng"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-600"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* Tab switcher */}
+              <div className="mt-3 grid grid-cols-4 gap-1 rounded-2xl bg-slate-100 p-1">
+                {[
+                  { id: 'CITY', label: 'Tỉnh/TP' },
+                  { id: 'WARD', label: 'Phường/Xã' },
+                  { id: 'DATE', label: 'Ngày' },
+                  { id: 'GUEST', label: 'Khách' },
+                ].map((item) => (
                   <button
+                    key={item.id}
                     type="button"
-                    onClick={() => setMobileSheetOpen(false)}
-                    aria-label="Đóng"
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-600"
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
-
-                {/* Tab switcher */}
-                <div className="mt-3 grid grid-cols-4 gap-1 rounded-2xl bg-slate-100 p-1">
-                  {[
-                    { id: 'CITY', label: 'Tỉnh/TP' },
-                    { id: 'WARD', label: 'Phường/Xã' },
-                    { id: 'DATE', label: 'Ngày' },
-                    { id: 'GUEST', label: 'Khách' },
-                  ].map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setActiveTab(item.id)}
-                      className={`rounded-xl py-2 text-xs font-bold transition ${
-                        activeTab === item.id
-                          ? 'bg-white text-teal-700 shadow-sm'
-                          : 'text-slate-600'
+                    onClick={() => setActiveTab(item.id)}
+                    className={`rounded-xl py-2 text-xs font-bold transition ${activeTab === item.id
+                        ? 'bg-white text-teal-700 shadow-sm'
+                        : 'text-slate-600'
                       }`}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Body */}
-              <div className="flex-1 overflow-y-auto px-4 py-4">
-                {renderTabContent(activeTab || 'CITY', true)}
-              </div>
-
-              {/* Footer */}
-              <div className="shrink-0 flex items-center justify-between gap-3 border-t border-slate-100 bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="text-sm font-semibold text-slate-600 underline"
-                >
-                  Đặt lại
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSubmit}
-                  className="inline-flex items-center gap-2 rounded-full bg-teal-600 px-6 py-3 text-sm font-bold text-white shadow-sm active:bg-teal-700"
-                >
-                  <Search size={16} strokeWidth={2.5} />
-                  Tìm kiếm
-                </button>
+                  >
+                    {item.label}
+                  </button>
+                ))}
               </div>
             </div>
-          </div>,
-          document.body
-        )
+
+            {/* Body */}
+            <div className="flex-1 overflow-y-auto px-4 py-4">
+              {renderTabContent(activeTab || 'CITY', true)}
+            </div>
+
+            {/* Footer */}
+            <div className="shrink-0 flex items-center justify-between gap-3 border-t border-slate-100 bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              <button
+                type="button"
+                onClick={handleReset}
+                className="text-sm font-semibold text-slate-600 underline"
+              >
+                Đặt lại
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmit}
+                className="inline-flex items-center gap-2 rounded-full bg-teal-600 px-6 py-3 text-sm font-bold text-white shadow-sm active:bg-teal-700"
+              >
+                <Search size={16} strokeWidth={2.5} />
+                Tìm kiếm
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )
       : null;
 
   const stickyBarNode =
     enableSticky && !modalOpen && typeof document !== 'undefined'
       ? createPortal(
-          <div
-            aria-hidden={!isStuck}
-            style={{ top: activeStickyTop, zIndex: 9990 }}
-            className={`fixed inset-x-0 border-b border-slate-200/90 bg-white/95 px-3 py-2 shadow-lg backdrop-blur-md transition-[top,transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform sm:px-4 sm:py-2.5 ${
-              isStuck
-                ? 'pointer-events-auto translate-y-0 opacity-100'
-                : 'pointer-events-none -translate-y-4 opacity-0'
+        <div
+          aria-hidden={!isStuck}
+          style={{ top: activeStickyTop, zIndex: 900 }}
+          className={`fixed inset-x-0 border-b border-slate-200/90 bg-white/95 px-3 py-2 shadow-lg backdrop-blur-md transition-[top,transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform sm:px-4 sm:py-2.5 ${isStuck
+              ? 'pointer-events-auto translate-y-0 opacity-100'
+              : 'pointer-events-none -translate-y-4 opacity-0'
             }`}
-          >
-            {renderPillBar(true)}
-          </div>,
-          document.body
-        )
+        >
+          {renderPillBar(true)}
+        </div>,
+        document.body
+      )
       : null;
 
   return (
@@ -1215,9 +1202,8 @@ export default function SearchFilterForm({
 
       <div style={isStuck ? { height: formHeight } : undefined}>
         <div
-          className={`transition-opacity duration-200 ${
-            isStuck ? 'pointer-events-none opacity-0' : 'opacity-100'
-          }`}
+          className={`transition-opacity duration-200 ${isStuck ? 'pointer-events-none opacity-0' : 'opacity-100'
+            }`}
         >
           {renderPillBar(false)}
         </div>
@@ -1242,11 +1228,10 @@ export default function SearchFilterForm({
                   key={am._id || label}
                   type="button"
                   onClick={() => onToggleAmenity?.(label)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                    active
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${active
                       ? 'border-teal-700 bg-teal-700 text-white'
                       : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-teal-500'
-                  }`}
+                    }`}
                 >
                   {am.icon && <AmenityIcon name={am.icon} size={13} />}
                   <span>{label}</span>

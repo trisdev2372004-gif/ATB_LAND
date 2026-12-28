@@ -13,6 +13,7 @@ import {
   ArrowRight,
   MapPin,
   Search,
+  CircleUserRound,
 } from 'lucide-react';
 import logoAtbLand from '../../assets/logo-atb-land.png';
 import { useAuth } from '../../hooks/useAuth';
@@ -150,6 +151,36 @@ const NAV_ITEMS = [
   { label: 'Quy chế & Pháp lý', to: '/quy-che-phap-ly' },
 ];
 
+function UserAvatar({ src, alt, size = 'md' }) {
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [src]);
+
+  const boxClass = size === 'sm' ? 'h-9 w-9' : 'h-8 w-8';
+  const iconSize = size === 'sm' ? 35 : 35;
+
+  if (src && !imgError) {
+    return (
+      <img
+        src={src}
+        alt={alt}
+        onError={() => setImgError(true)}
+        className={`${boxClass} shrink-0 rounded-full border border-slate-200 object-cover`}
+      />
+    );
+  }
+
+  return (
+    <div
+      className={`flex ${boxClass} shrink-0 items-center justify-center rounded-full bg-teal-50 text-teal-700`}
+    >
+      <CircleUserRound size={iconSize} strokeWidth={1.5} />
+    </div>
+  );
+}
+
 export default function Header({
   onOpenAuthModal,
   onOpenPostRoomGuide,
@@ -185,7 +216,7 @@ export default function Header({
   );
 
   const displayName = user?.fullName || user?.email || 'Người dùng';
-  const avatarInitial = displayName.charAt(0).toUpperCase();
+  const avatarUrl = user?.avatar || user?.avatarUrl || '';
 
   const localeCities = useMemo(() => {
     const raw = Array.isArray(VIETNAM_LOCALES) ? VIETNAM_LOCALES : [];
@@ -234,7 +265,6 @@ export default function Header({
     lastScrollYRef.current = window.scrollY || 0;
   }, [location.pathname, location.search]);
 
-  // Đồng bộ trạng thái modal với SearchFilterForm để thanh sticky không đè lên modal
   useEffect(() => {
     window.dispatchEvent(
       new CustomEvent('atb:modal-visibility', {
@@ -379,9 +409,7 @@ export default function Header({
 
   const dropdownItemClass = ({ isActive }) =>
     `flex items-center gap-2.5 px-4 py-2 text-sm transition ${
-      isActive
-        ? 'bg-teal-50 font-bold text-teal-700'
-        : 'text-slate-700 hover:bg-slate-50'
+      isActive ? 'bg-teal-50 font-bold text-teal-700' : 'text-slate-700 hover:bg-slate-50'
     }`;
 
   const isLoginActive = location.pathname === '/login';
@@ -393,7 +421,7 @@ export default function Header({
       <header
         ref={headerRef}
         onMouseLeave={() => setOpenMegaKey(null)}
-        className={`sticky top-0 z-40 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur transition-transform duration-300 ease-out will-change-transform ${
+        className={`sticky top-0 z-[1000] border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur transition-transform duration-300 ease-out will-change-transform ${
           headerHidden ? '-translate-y-full' : 'translate-y-0'
         }`}
       >
@@ -467,9 +495,7 @@ export default function Header({
                     >
                       <Building2 size={15} className="shrink-0" />
                       <span className="grid grid-cols-[0fr] opacity-0 transition-all duration-300 ease-in-out group-hover:ml-2 group-hover:grid-cols-[1fr] group-hover:opacity-100">
-                        <span className="overflow-hidden whitespace-nowrap">
-                          Cho thuê chỗ ở
-                        </span>
+                        <span className="overflow-hidden whitespace-nowrap">Cho thuê chỗ ở</span>
                       </span>
                     </button>
                   )}
@@ -481,9 +507,7 @@ export default function Header({
                       aria-expanded={userMenuOpen}
                       className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-1.5 transition hover:border-teal-300 hover:bg-white"
                     >
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-700 text-xs font-bold text-white">
-                        {avatarInitial}
-                      </div>
+                      <UserAvatar src={avatarUrl} alt={displayName} size="md" />
                       <div className="text-left">
                         <span className="block max-w-[140px] truncate text-sm font-semibold text-slate-800">
                           {displayName}
@@ -501,7 +525,9 @@ export default function Header({
                       <div className="absolute right-0 mt-2 w-64 origin-top-right overflow-hidden rounded-2xl border border-slate-200 bg-white py-1.5 shadow-xl">
                         <div className="border-b border-slate-100 px-4 py-3">
                           <p className="truncate text-sm font-bold text-slate-900">{displayName}</p>
-                          <p className="truncate text-xs text-slate-500">{user?.email || user?.phone}</p>
+                          <p className="truncate text-xs text-slate-500">
+                            {user?.email || user?.phone}
+                          </p>
                           <span className="mt-1.5 inline-block rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-700">
                             {user?.role === 'ADMIN'
                               ? 'Quản trị viên'
@@ -625,7 +651,7 @@ export default function Header({
           <div
             onMouseEnter={() => setOpenMegaKey(activeMegaData.basePath)}
             onMouseLeave={() => setOpenMegaKey(null)}
-            className="absolute inset-x-0 top-full z-50 hidden border-t border-slate-100 bg-white shadow-2xl md:block"
+            className="absolute inset-x-0 top-full z-[1050] hidden border-t border-slate-100 bg-white shadow-2xl md:block"
           >
             <div className="mx-auto max-w-7xl px-6 py-7 lg:px-8">
               <div className="mb-5 flex flex-wrap items-center gap-2 border-b border-slate-100 pb-4">
@@ -887,12 +913,12 @@ export default function Header({
               {isAuthenticated ? (
                 <>
                   <div className="mb-1 flex items-center gap-3 rounded-xl bg-slate-50 px-3 py-2.5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-teal-700 text-sm font-bold text-white">
-                      {avatarInitial}
-                    </div>
+                    <UserAvatar src={avatarUrl} alt={displayName} size="sm" />
                     <div className="min-w-0">
                       <div className="truncate text-sm font-bold text-slate-800">{displayName}</div>
-                      <div className="truncate text-xs text-slate-500">{user?.email || user?.role}</div>
+                      <div className="truncate text-xs text-slate-500">
+                        {user?.email || user?.role}
+                      </div>
                     </div>
                   </div>
 

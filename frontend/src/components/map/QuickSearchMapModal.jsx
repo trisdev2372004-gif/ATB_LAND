@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   MapContainer,
@@ -25,7 +26,6 @@ import {
   Filter,
   MapPin,
   ArrowUpRight,
-  Sparkles,
   CircleDot,
 } from 'lucide-react';
 import { api, API_BASE_URL, getAuthToken } from '../../api';
@@ -113,11 +113,10 @@ function createPricePinIcon(item, isSelected = false) {
         font-size: 11.5px;
         font-weight: 800;
         white-space: nowrap;
-        box-shadow: ${
-          isSelected
-            ? '0 10px 24px -4px rgba(15, 23, 42, 0.45), 0 0 0 3px rgba(13, 148, 136, 0.35)'
-            : '0 4px 12px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.08)'
-        };
+        box-shadow: ${isSelected
+        ? '0 10px 24px -4px rgba(15, 23, 42, 0.45), 0 0 0 3px rgba(13, 148, 136, 0.35)'
+        : '0 4px 12px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.08)'
+      };
         transform: ${isSelected ? 'scale(1.14) translateY(-2px)' : 'scale(1)'};
         transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
       ">
@@ -271,9 +270,7 @@ function normalizeSearchItem(raw, kind) {
     .map((am) => (typeof am === 'object' ? am?.name : am))
     .filter(Boolean);
 
-  const coverImage =
-    Array.isArray(raw.media) && raw.media[0]?.url ? raw.media[0].url : '';
-
+  const coverImage = Array.isArray(raw.media) && raw.media[0]?.url ? raw.media[0].url : '';
   const coords = extractCoordinates(raw);
   const checkInInfo = isRental ? { codes: [], labels: [] } : extractCheckInInfo(raw);
 
@@ -321,13 +318,22 @@ function matchPriceFilter(price, range) {
   }
 }
 
-function MapFlyController({ flyTarget, onFlyDone }) {
+function MapFlyController({ flyTarget, onFlyDone, visible }) {
   const map = useMap();
+
+  useEffect(() => {
+    if (!visible) return;
+    const t = setTimeout(() => map.invalidateSize(), 120);
+    return () => clearTimeout(t);
+  }, [map, visible]);
+
   useEffect(() => {
     if (!flyTarget?.lat || !flyTarget?.lng) return;
     const targetZoom = flyTarget.zoom || map.getZoom();
     const offsetPx = flyTarget.offsetY ?? 110;
-    const projected = map.project([flyTarget.lat, flyTarget.lng], targetZoom).subtract([0, offsetPx]);
+    const projected = map
+      .project([flyTarget.lat, flyTarget.lng], targetZoom)
+      .subtract([0, offsetPx]);
     const shifted = map.unproject(projected, targetZoom);
 
     map.flyTo(shifted, targetZoom, {
@@ -336,6 +342,7 @@ function MapFlyController({ flyTarget, onFlyDone }) {
     });
     onFlyDone?.();
   }, [flyTarget, map, onFlyDone]);
+
   return null;
 }
 
@@ -361,6 +368,7 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
   const [loading, setLoading] = useState(false);
   const [savedIds, setSavedIds] = useState([]);
   const [selectedItemKey, setSelectedItemKey] = useState(null);
+  const [mobilePreviewItem, setMobilePreviewItem] = useState(null);
 
   const [keyword, setKeyword] = useState('');
   const [category, setCategory] = useState('ALL');
@@ -377,22 +385,41 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
   const [radiusCircle, setRadiusCircle] = useState(null);
 
   const [mobileViewMode, setMobileViewMode] = useState('LIST');
-  const [mobileFiltersExpanded, setMobileFiltersExpanded] = useState(false);
+  const [mobileFilterSheetOpen, setMobileFilterSheetOpen] = useState(false);
 
   const [flyTarget, setFlyTarget] = useState(null);
   const [searchOnMove, setSearchOnMove] = useState(false);
   const [mapFilter, setMapFilter] = useState(null);
 
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (city !== 'ALL') count += 1;
+    if (category !== 'ALL') count += 1;
+    if (checkInType !== 'ALL') count += 1;
+    if (priceRange !== 'ALL') count += 1;
+    if (onlyVideo) count += 1;
+    if (onlySaved) count += 1;
+    if (selectedAmenity !== 'ALL') count += 1;
+    if (radiusCircle) count += 1;
+    return count;
+  }, [city, category, checkInType, priceRange, onlyVideo, onlySaved, selectedAmenity, radiusCircle]);
+
   useEffect(() => {
     if (!isOpen) {
       fetchedForOpenRef.current = false;
       document.body.style.overflow = '';
+      setMobilePreviewItem(null);
+      setMobileFilterSheetOpen(false);
       return;
     }
 
     document.body.style.overflow = 'hidden';
     const handleEsc = (e) => {
-      if (e.key === 'Escape') onClose?.();
+      if (e.key === 'Escape') {
+        if (mobileFilterSheetOpen) setMobileFilterSheetOpen(false);
+        else if (mobilePreviewItem) setMobilePreviewItem(null);
+        else onClose?.();
+      }
     };
     window.addEventListener('keydown', handleEsc);
 
@@ -450,7 +477,7 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
       window.removeEventListener('keydown', handleEsc);
       document.body.style.overflow = '';
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, mobileFilterSheetOpen, mobilePreviewItem]);
 
   const applyRadiusAtPoint = useCallback(
     (lat, lng, km = radiusKm) => {
@@ -488,7 +515,7 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
         setFlyTarget({ lat, lng, zoom: 14, offsetY: 0 });
         setMapFilter({ lat, lng, radiusKm });
       },
-      () => {},
+      () => { },
       { enableHighAccuracy: true, timeout: 8000 }
     );
   }, [radiusKm]);
@@ -531,7 +558,7 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
   const quickAmenities = useMemo(() => {
     const set = new Set();
     allItems.forEach((item) => item.amenities.forEach((am) => set.add(am)));
-    return Array.from(set).slice(0, 5);
+    return Array.from(set).slice(0, 6);
   }, [allItems]);
 
   const filteredItems = useMemo(() => {
@@ -642,10 +669,13 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
     const key = `${item.kind}-${item.id}`;
     setSelectedItemKey(key);
     setMobileViewMode('MAP');
-    setFlyTarget({ lat: item.lat, lng: item.lng, zoom: 15, offsetY: 115 });
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setMobilePreviewItem(item);
+    }
+    setFlyTarget({ lat: item.lat, lng: item.lng, zoom: 15, offsetY: 90 });
     setTimeout(() => {
       markerRefs.current[key]?.openPopup();
-    }, 120);
+    }, 160);
   }
 
   function resetFilters() {
@@ -659,19 +689,20 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
     setOnlySaved(false);
     setSelectedAmenity('ALL');
     setSelectedItemKey(null);
+    setMobilePreviewItem(null);
     setRadiusCircle(null);
     setMapFilter(null);
     setFlyTarget({ ...DEFAULT_MAP_CENTER, zoom: 13, offsetY: 0 });
   }
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Tìm kiếm nhanh phòng trọ, khách sạn, homestay trên bản đồ"
-      className="fixed inset-0 z-50 flex h-dvh flex-col bg-slate-50 text-slate-800"
+      className="fixed inset-0 z-[1100] flex h-dvh flex-col bg-slate-50 text-slate-800"
     >
       <style>{`
         .atb-modal-map .leaflet-tile-pane {
@@ -706,11 +737,9 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
         }
       `}</style>
 
-      {/* THANH TÌM KIẾM & BỘ LỌC HIỆN ĐẠI */}
+      {/* THANH TÌM KIẾM & BỘ LỌC */}
       <div className="shrink-0 border-b border-slate-200/90 bg-white px-3 py-2.5 shadow-2xs sm:px-6">
         <div className="flex items-center gap-2">
-          
-
           <div className="relative min-w-0 flex-1 sm:max-w-sm">
             <Search
               size={15}
@@ -721,14 +750,15 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
               autoFocus
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              placeholder="Tìm đường, phường, quận, khách sạn, phòng trọ..."
-              className="w-full rounded-full border border-slate-200 bg-slate-50 py-1.5 pl-9 pr-8 text-xs font-medium text-slate-900 outline-none transition focus:border-teal-600 focus:bg-white focus:ring-2 focus:ring-teal-600/15 sm:text-sm"
+              placeholder="Tìm đường, phường, khách sạn, trọ..."
+              className="h-10 w-full rounded-full border border-slate-200 bg-slate-50 pl-9 pr-8 text-xs font-medium text-slate-900 outline-none transition focus:border-teal-600 focus:bg-white focus:ring-2 focus:ring-teal-600/15 sm:text-sm"
             />
             {keyword && (
               <button
                 type="button"
                 onClick={() => setKeyword('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                aria-label="Xóa từ khóa"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
               >
                 <X size={13} />
               </button>
@@ -737,30 +767,34 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
 
           <button
             type="button"
-            onClick={() => setMobileFiltersExpanded((v) => !v)}
-            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-bold transition lg:hidden ${
-              mobileFiltersExpanded
-                ? 'border-teal-700 bg-teal-50 text-teal-800'
-                : 'border-slate-200 bg-white text-slate-700'
-            }`}
+            onClick={() => setMobileFilterSheetOpen(true)}
+            className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition lg:hidden ${activeFilterCount > 0
+              ? 'border-teal-700 bg-teal-50 text-teal-800'
+              : 'border-slate-200 bg-white text-slate-700'
+              }`}
           >
             <Filter size={13} />
             <span>Lọc</span>
+            {activeFilterCount > 0 && (
+              <span className="rounded-full bg-teal-700 px-1.5 py-0.5 text-[10px] text-white">
+                {activeFilterCount}
+              </span>
+            )}
           </button>
 
           <button
             type="button"
             onClick={onClose}
             aria-label="Đóng tìm kiếm"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3.5 py-1.5 text-xs font-bold text-slate-800 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 lg:ml-auto"
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3.5 text-xs font-bold text-slate-800 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 lg:ml-auto"
           >
             <X size={15} />
             <span className="hidden sm:inline">Đóng</span>
           </button>
         </div>
 
-        {/* Dải khu vực & loại hình dạng Pill */}
-        <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5 lg:flex-wrap lg:overflow-visible">
+        {/* Dải loại hình nhanh */}
+        <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex-wrap lg:overflow-visible">
           <select
             value={city}
             onChange={(e) => {
@@ -768,24 +802,18 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
               setCity(nextCity);
               setDistrict('ALL');
               setMapFilter(null);
-
               if (nextCity === 'ALL') {
                 setFlyTarget({ ...DEFAULT_MAP_CENTER, zoom: 13, offsetY: 0 });
-                if (radiusCircle) {
-                  setRadiusCircle({ ...DEFAULT_MAP_CENTER, radiusKm });
-                }
+                if (radiusCircle) setRadiusCircle({ ...DEFAULT_MAP_CENTER, radiusKm });
                 return;
               }
-
               const target = resolveLocaleCoords(nextCity, allItems);
               if (target) {
                 setFlyTarget({ ...target, offsetY: 0 });
-                if (radiusCircle) {
-                  setRadiusCircle({ lat: target.lat, lng: target.lng, radiusKm });
-                }
+                if (radiusCircle) setRadiusCircle({ lat: target.lat, lng: target.lng, radiusKm });
               }
             }}
-            className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-bold text-slate-700 outline-none focus:border-teal-600 focus:bg-white"
+            className="hidden shrink-0 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-bold text-slate-700 outline-none focus:border-teal-600 focus:bg-white lg:block"
           >
             <option value="ALL">Mọi khu vực</option>
             {VIETNAM_LOCALES.map((c) => (
@@ -806,11 +834,10 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
                   if (tab.key === 'RENTAL_ROOM') setCheckInType('ALL');
                   setMapFilter(null);
                 }}
-                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                  active
-                    ? 'bg-teal-700 text-white shadow-sm shadow-teal-700/20'
-                    : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900'
-                }`}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${active
+                  ? 'bg-teal-700 text-white shadow-sm shadow-teal-700/20'
+                  : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
               >
                 {tab.label}
               </button>
@@ -824,11 +851,10 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
                 key={am}
                 type="button"
                 onClick={() => setSelectedAmenity(active ? 'ALL' : am)}
-                className={`hidden rounded-full border px-3 py-1.5 text-xs font-semibold transition xl:inline-flex ${
-                  active
-                    ? 'border-teal-700 bg-teal-50 text-teal-800'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
-                }`}
+                className={`hidden rounded-full border px-3 py-1.5 text-xs font-semibold transition xl:inline-flex ${active
+                  ? 'border-teal-700 bg-teal-50 text-teal-800'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                  }`}
               >
                 {am}
               </button>
@@ -836,12 +862,8 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
           })}
         </div>
 
-        {/* Hàng lọc phụ */}
-        <div
-          className={`mt-2 flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 ${
-            mobileFiltersExpanded ? 'flex' : 'hidden lg:flex'
-          }`}
-        >
+        {/* Hàng lọc phụ trên Desktop */}
+        <div className="mt-2 hidden flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 lg:flex">
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={priceRange}
@@ -883,11 +905,10 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
             <button
               type="button"
               onClick={() => setOnlyVideo((v) => !v)}
-              className={`rounded-xl border px-3 py-1 text-xs font-semibold transition ${
-                onlyVideo
-                  ? 'border-teal-600 bg-teal-50 text-teal-800'
-                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-              }`}
+              className={`rounded-xl border px-3 py-1 text-xs font-semibold transition ${onlyVideo
+                ? 'border-teal-600 bg-teal-50 text-teal-800'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
             >
               Có video
             </button>
@@ -906,11 +927,10 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
             <button
               type="button"
               onClick={() => setOnlySaved((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1 text-xs font-semibold transition ${
-                onlySaved
-                  ? 'border-rose-300 bg-rose-50 text-rose-600'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-rose-50'
-              }`}
+              className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1 text-xs font-semibold transition ${onlySaved
+                ? 'border-rose-300 bg-rose-50 text-rose-600'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-rose-50'
+                }`}
             >
               <Heart size={12} className={onlySaved ? 'fill-rose-500 text-rose-500' : ''} />
               <span>Đã lưu ({savedIds.length})</span>
@@ -923,21 +943,20 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-12">
         {/* DANH SÁCH KẾT QUẢ */}
         <div
-          className={`min-h-0 flex-col overflow-y-auto bg-slate-50/80 p-3 pb-24 sm:p-5 lg:col-span-7 lg:flex lg:pb-5 ${
-            mobileViewMode === 'MAP' ? 'hidden' : 'flex'
-          }`}
+          className={`min-h-0 flex-col overflow-y-auto bg-slate-50/80 p-3 pb-24 sm:p-5 lg:col-span-7 lg:flex lg:pb-5 ${mobileViewMode === 'MAP' ? 'hidden' : 'flex'
+            }`}
         >
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center text-xs font-medium text-slate-600 sm:text-sm">
               <span>
-                Tìm thấy <strong className="font-extrabold text-slate-900">{filteredItems.length}</strong>{' '}
-                chỗ ở &amp; phòng trống
+                <strong className="font-extrabold text-slate-900">{filteredItems.length}</strong> chỗ ở
+                &amp; phòng trống
               </span>
 
               {radiusCircle && (
-                <span className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-bold text-teal-800">
-                  <CircleDot size={12} />
-                  Bán kính {radiusCircle.radiusKm} km
+                <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-bold text-teal-800">
+                  <CircleDot size={11} />
+                  {radiusCircle.radiusKm} km
                   <button
                     type="button"
                     onClick={() => {
@@ -955,24 +974,23 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
                 <button
                   type="button"
                   onClick={() => setMapFilter(null)}
-                  className="ml-2 text-xs font-bold text-teal-700 hover:underline"
+                  className="ml-2 text-[11px] font-bold text-teal-700 hover:underline"
                 >
-                  (Đang lọc theo bản đồ • Bỏ lọc)
+                  (Bỏ lọc bản đồ)
                 </button>
               )}
             </div>
           </div>
 
           {districtCounts.length > 0 && (
-            <div className="mb-3.5 flex items-center gap-1.5 overflow-x-auto pb-1">
+            <div className="mb-3 flex items-center gap-1.5 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <button
                 type="button"
                 onClick={() => setDistrict('ALL')}
-                className={`shrink-0 rounded-full border px-3 py-1 text-xs font-bold transition ${
-                  district === 'ALL'
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                }`}
+                className={`shrink-0 rounded-full border px-3 py-1 text-xs font-bold transition ${district === 'ALL'
+                  ? 'border-slate-900 bg-slate-900 text-white'
+                  : 'border-slate-200 bg-white text-slate-700'
+                  }`}
               >
                 Tất cả khu vực
               </button>
@@ -985,7 +1003,6 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
                     onClick={() => {
                       const nextDistrict = active ? 'ALL' : d.name;
                       setDistrict(nextDistrict);
-
                       if (nextDistrict === 'ALL') return;
                       const districtItems = allItems.filter(
                         (it) =>
@@ -1000,16 +1017,13 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
                         const avgLng =
                           districtItems.reduce((sum, x) => sum + x.lng, 0) / districtItems.length;
                         setFlyTarget({ lat: avgLat, lng: avgLng, zoom: 14, offsetY: 0 });
-                        if (radiusCircle) {
-                          setRadiusCircle({ lat: avgLat, lng: avgLng, radiusKm });
-                        }
+                        if (radiusCircle) setRadiusCircle({ lat: avgLat, lng: avgLng, radiusKm });
                       }
                     }}
-                    className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                      active
-                        ? 'border-teal-600 bg-teal-50 text-teal-800'
-                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                    }`}
+                    className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition ${active
+                      ? 'border-teal-600 bg-teal-50 text-teal-800'
+                      : 'border-slate-200 bg-white text-slate-700'
+                      }`}
                   >
                     {d.name} <span className="font-extrabold text-teal-700">{d.count}</span>
                   </button>
@@ -1019,14 +1033,14 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
           )}
 
           {loading ? (
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="space-y-3 sm:grid sm:grid-cols-2 sm:gap-4 sm:space-y-0 xl:grid-cols-3">
               {Array.from({ length: 6 }).map((_, idx) => (
                 <div
                   key={idx}
-                  className="animate-pulse overflow-hidden rounded-2xl border border-slate-200/80 bg-white"
+                  className="flex animate-pulse gap-3 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-2.5 sm:block sm:p-0"
                 >
-                  <div className="h-36 bg-slate-200" />
-                  <div className="space-y-2 p-3">
+                  <div className="h-24 w-28 shrink-0 rounded-xl bg-slate-200 sm:h-36 sm:w-full sm:rounded-none" />
+                  <div className="flex-1 space-y-2 py-1 sm:p-3">
                     <div className="h-3 w-1/3 rounded bg-slate-200" />
                     <div className="h-4 w-4/5 rounded bg-slate-200" />
                     <div className="h-3 w-2/3 rounded bg-slate-200" />
@@ -1035,7 +1049,7 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
               ))}
             </div>
           ) : filteredItems.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
               <p className="text-sm font-bold text-slate-800">
                 Không tìm thấy phòng trọ, khách sạn hoặc homestay phù hợp
               </p>
@@ -1048,7 +1062,7 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+            <div className="space-y-2.5 sm:grid sm:grid-cols-2 sm:gap-4 sm:space-y-0 xl:grid-cols-3">
               {filteredItems.map((item) => {
                 const key = `${item.kind}-${item.id}`;
                 const isSelected = selectedItemKey === key;
@@ -1061,113 +1075,92 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
                   <article
                     key={key}
                     onClick={() => handleOpenDetail(item)}
-                    className={`group flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border bg-white transition-all ${
-                      isSelected
-                        ? 'border-teal-600 shadow-md ring-2 ring-teal-600/15'
-                        : 'border-slate-200/80 shadow-2xs hover:-translate-y-0.5 hover:border-teal-400 hover:shadow-md'
-                    }`}
+                    className={`group flex cursor-pointer overflow-hidden rounded-2xl border bg-white transition-all sm:flex-col sm:justify-between ${isSelected
+                      ? 'border-teal-600 shadow-md ring-2 ring-teal-600/15'
+                      : 'border-slate-200/80 shadow-2xs hover:border-teal-400'
+                      }`}
                   >
-                    <div>
-                      <div className="relative h-36 overflow-hidden bg-slate-100 sm:h-40">
-                        {item.coverImage ? (
-                          <img
-                            src={item.coverImage}
-                            alt={item.title}
-                            loading="lazy"
-                            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                          />
-                        ) : (
-                          <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-teal-700 to-slate-900 text-white">
-                            {item.kind === 'RENTAL_ROOM' ? <Home size={22} /> : <Building2 size={22} />}
-                            <span className="mt-1 text-[10px] font-bold">ATB LAND</span>
-                          </div>
-                        )}
-
-                        <div className="absolute left-2 top-2 flex flex-col items-start gap-1">
-                          {primaryCheckIn && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-teal-700/95 px-2.5 py-0.5 text-[10px] font-bold text-white shadow-2xs backdrop-blur-xs">
-                              <Zap size={10} className="fill-current" />
-                              {primaryCheckIn}
-                            </span>
-                          )}
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold backdrop-blur-md ${catStyle}`}
-                          >
-                            {item.categoryLabel}
-                          </span>
+                    <div className="relative h-28 w-28 shrink-0 overflow-hidden bg-slate-100 sm:h-40 sm:w-full">
+                      {item.coverImage ? (
+                        <img
+                          src={item.coverImage}
+                          alt={item.title}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-teal-700 to-slate-900 text-white">
+                          {item.kind === 'RENTAL_ROOM' ? <Home size={20} /> : <Building2 size={20} />}
+                          <span className="mt-1 text-[10px] font-bold">ATB LAND</span>
                         </div>
+                      )}
 
-                        <button
-                          type="button"
-                          onClick={(e) => handleToggleSave(item, e)}
-                          aria-label="Lưu yêu thích"
-                          className="absolute right-2 top-2 rounded-full bg-white/95 p-1.5 shadow-2xs transition hover:scale-105 hover:bg-white"
-                        >
-                          <Heart
-                            size={14}
-                            className={isSaved ? 'fill-rose-500 text-rose-500' : 'text-slate-500'}
-                          />
-                        </button>
-                      </div>
+                      <span
+                        className={`absolute left-1.5 top-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold backdrop-blur-md sm:left-2 sm:top-2 sm:px-2.5 ${catStyle}`}
+                      >
+                        {item.categoryLabel}
+                      </span>
 
-                      <div className="p-3">
-                        <div className="flex items-center justify-between gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          <span>
-                            {item.categoryLabel} {item.area > 0 ? `• ${item.area} m²` : ''}
+                      <button
+                        type="button"
+                        onClick={(e) => handleToggleSave(item, e)}
+                        aria-label="Lưu yêu thích"
+                        className="absolute right-1.5 top-1.5 rounded-full bg-white/95 p-1.5 shadow-2xs sm:right-2 sm:top-2"
+                      >
+                        <Heart
+                          size={13}
+                          className={isSaved ? 'fill-rose-500 text-rose-500' : 'text-slate-500'}
+                        />
+                      </button>
+                    </div>
+
+                    <div className="flex min-w-0 flex-1 flex-col justify-between p-2.5 sm:p-0">
+                      <div className="sm:p-3">
+                        <div className="flex items-center justify-between gap-1 text-[10px] font-bold text-slate-400">
+                          <span className="truncate">
+                            {primaryCheckIn ? `⚡ ${primaryCheckIn}` : item.categoryLabel}
+                            {item.area > 0 ? ` • ${item.area}m²` : ''}
                           </span>
                           {typeof item.lat === 'number' && typeof item.lng === 'number' && (
                             <button
                               type="button"
                               onClick={(e) => handlePreviewOnMap(item, e)}
-                              className="rounded-md px-1.5 py-0.5 text-[10px] font-bold normal-case text-teal-700 hover:bg-teal-50"
+                              className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold text-teal-700 hover:bg-teal-50"
                             >
-                              Xem bản đồ
+                              Bản đồ
                             </button>
                           )}
                         </div>
 
-                        <h3 className="mt-1 line-clamp-2 text-xs font-extrabold leading-snug text-slate-900 group-hover:text-teal-700 sm:text-sm">
+                        <h3 className="mt-0.5 line-clamp-2 text-xs font-extrabold leading-snug text-slate-900 group-hover:text-teal-700 sm:mt-1 sm:text-sm">
                           {item.title}
                         </h3>
-                        <p className="mt-1 flex items-center gap-1 truncate text-[11px] text-slate-500">
+                        <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-slate-500">
                           <MapPin size={11} className="shrink-0 text-slate-400" />
                           <span className="truncate">{item.address || item.city}</span>
                         </p>
-
-                        {item.amenities.length > 0 && (
-                          <div className="mt-2 flex flex-wrap gap-1">
-                            {item.amenities.slice(0, 3).map((am) => (
-                              <span
-                                key={am}
-                                className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600"
-                              >
-                                {am}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-3 py-2.5">
-                      <div>
-                        <span className="text-xs font-extrabold text-teal-700 sm:text-sm">
-                          {item.price > 0 ? formatVND(item.price) : 'Liên hệ'}
-                        </span>
-                        <span className="text-[10px] text-slate-400">{item.unitLabel}</span>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleOpenDetail(item);
-                        }}
-                        className="inline-flex items-center gap-0.5 rounded-xl bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-teal-700"
-                      >
-                        <span>{item.kind === 'RENTAL_ROOM' ? 'Đặt lịch' : 'Đặt phòng'}</span>
-                        <ArrowUpRight size={12} />
-                      </button>
+                      <div className="mt-2 flex items-center justify-between gap-2 border-t border-slate-100 pt-2 sm:bg-slate-50/70 sm:px-3 sm:py-2.5">
+                        <div className="min-w-0">
+                          <span className="text-xs font-extrabold text-teal-700 sm:text-sm">
+                            {item.price > 0 ? formatVND(item.price) : 'Liên hệ'}
+                          </span>
+                          <span className="text-[10px] text-slate-400">{item.unitLabel}</span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenDetail(item);
+                          }}
+                          className="inline-flex shrink-0 items-center gap-0.5 rounded-xl bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-teal-700 sm:px-3"
+                        >
+                          <span>{item.kind === 'RENTAL_ROOM' ? 'Đặt lịch' : 'Đặt phòng'}</span>
+                          <ArrowUpRight size={12} />
+                        </button>
+                      </div>
                     </div>
                   </article>
                 );
@@ -1184,9 +1177,8 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
           onMouseLeave={() => {
             pointerOnMapRef.current = false;
           }}
-          className={`atb-modal-map relative min-h-[320px] border-slate-200 bg-slate-200 lg:col-span-5 lg:block lg:border-l ${
-            mobileViewMode === 'MAP' ? 'block flex-1 pb-16 lg:pb-0' : 'hidden'
-          }`}
+          className={`atb-modal-map relative min-h-[320px] border-slate-200 bg-slate-200 lg:col-span-5 lg:block lg:border-l ${mobileViewMode === 'MAP' ? 'block flex-1 pb-16 lg:pb-0' : 'hidden'
+            }`}
         >
           <MapContainer
             ref={mapInstanceRef}
@@ -1198,7 +1190,11 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
-            <MapFlyController flyTarget={flyTarget} onFlyDone={() => setFlyTarget(null)} />
+            <MapFlyController
+              flyTarget={flyTarget}
+              onFlyDone={() => setFlyTarget(null)}
+              visible={mobileViewMode === 'MAP' || (typeof window !== 'undefined' && window.innerWidth >= 1024)}
+            />
             <MapMoveWatcher enabled={searchOnMove} onCenterMoveEnd={handleCenterMoveEnd} />
 
             {radiusCircle && (
@@ -1226,18 +1222,20 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
                   icon={createPricePinIcon(place, isSelected)}
                   zIndexOffset={isSelected ? 1000 : 0}
                   ref={(el) => {
-                    if (el) {
-                      markerRefs.current[key] = el;
-                    } else {
-                      delete markerRefs.current[key];
-                    }
+                    if (el) markerRefs.current[key] = el;
+                    else delete markerRefs.current[key];
                   }}
                   eventHandlers={{
-                    click: () => setSelectedItemKey(key),
+                    click: () => {
+                      setSelectedItemKey(key);
+                      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                        setMobilePreviewItem(place);
+                      }
+                    },
                   }}
                 >
                   <Popup
-                    className="atb-modern-popup"
+                    className="atb-modern-popup hidden lg:block"
                     autoPanPaddingTopLeft={[30, 125]}
                     autoPanPaddingBottomRight={[30, 30]}
                   >
@@ -1254,17 +1252,15 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
                             ATB LAND
                           </div>
                         )}
-
                         <span className="absolute left-2 top-2 rounded-full bg-slate-900/80 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs">
                           {place.categoryLabel}
                           {place.area > 0 ? ` • ${place.area} m²` : ''}
                         </span>
-
                         <button
                           type="button"
                           onClick={(e) => handleToggleSave(place, e)}
                           aria-label="Lưu yêu thích"
-                          className="absolute right-8 top-2 rounded-full bg-white/95 p-1.5 shadow-2xs transition hover:bg-white"
+                          className="absolute right-8 top-2 rounded-full bg-white/95 p-1.5 shadow-2xs"
                         >
                           <Heart
                             size={12}
@@ -1276,7 +1272,6 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
                           />
                         </button>
                       </div>
-
                       <div className="p-3">
                         {place.checkInTypes?.[0] && (
                           <span className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-700">
@@ -1284,14 +1279,12 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
                             {place.checkInTypes[0]}
                           </span>
                         )}
-
                         <div className="line-clamp-2 text-xs font-extrabold leading-snug text-slate-900">
                           {place.title}
                         </div>
                         <div className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">
                           {place.address || place.city}
                         </div>
-
                         <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
                           <div>
                             <span className="text-xs font-extrabold text-teal-700">
@@ -1299,11 +1292,10 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
                             </span>
                             <span className="text-[10px] text-slate-400">{place.unitLabel}</span>
                           </div>
-
                           <button
                             type="button"
                             onClick={() => handleOpenDetail(place)}
-                            className="inline-flex items-center gap-0.5 rounded-xl bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-teal-800"
+                            className="inline-flex items-center gap-0.5 rounded-xl bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-teal-800"
                           >
                             <span>{place.kind === 'RENTAL_ROOM' ? 'Đặt lịch' : 'Xem & đặt'}</span>
                             <ArrowUpRight size={12} />
@@ -1317,82 +1309,266 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
             })}
           </MapContainer>
 
-          <div className="absolute left-3 right-3 top-3 z-20 flex flex-wrap items-center justify-between gap-2 lg:left-auto">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <select
-                value={radiusKm}
-                onChange={(e) => handleRadiusSelectChange(Number(e.target.value))}
-                aria-label="Chọn bán kính tìm kiếm"
-                className="rounded-full border border-slate-200/90 bg-white/95 px-3 py-1.5 text-xs font-bold text-slate-800 shadow-md outline-none backdrop-blur-xs focus:border-teal-600"
-              >
-                <option value={2}>Bán kính 2 km</option>
-                <option value={5}>Bán kính 5 km</option>
-                <option value={10}>Bán kính 10 km</option>
-                <option value={20}>Bán kính 20 km</option>
-              </select>
+          {/* Thanh điều khiển bản đồ gọn */}
+          <div className="absolute left-2.5 right-2.5 top-2.5 z-20 flex items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:left-auto lg:flex-wrap lg:overflow-visible">
+            <select
+              value={radiusKm}
+              onChange={(e) => handleRadiusSelectChange(Number(e.target.value))}
+              aria-label="Chọn bán kính tìm kiếm"
+              className="h-9 shrink-0 rounded-full border border-slate-200/90 bg-white/95 px-3 text-xs font-bold text-slate-800 shadow-md outline-none backdrop-blur-xs"
+            >
+              <option value={2}>2 km</option>
+              <option value={5}>5 km</option>
+              <option value={10}>10 km</option>
+              <option value={20}>20 km</option>
+            </select>
 
+            <button
+              type="button"
+              onClick={() => {
+                pointerOnMapRef.current = true;
+                const c = mapInstanceRef.current?.getCenter() || DEFAULT_MAP_CENTER;
+                applyRadiusAtPoint(c.lat, c.lng, radiusKm);
+              }}
+              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-teal-700 px-3 text-xs font-bold text-white shadow-md hover:bg-teal-800"
+            >
+              <CircleDot size={13} />
+              <span>Bán kính</span>
+            </button>
+
+            <label className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/95 px-3 text-xs font-semibold text-slate-800 shadow-md backdrop-blur-xs">
+              <input
+                type="checkbox"
+                checked={searchOnMove}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setSearchOnMove(checked);
+                  if (checked) {
+                    const c = mapInstanceRef.current?.getCenter() || DEFAULT_MAP_CENTER;
+                    setRadiusCircle({ lat: c.lat, lng: c.lng, radiusKm });
+                  } else {
+                    setMapFilter(null);
+                  }
+                }}
+                className="h-3.5 w-3.5 accent-teal-700"
+              />
+              <span>Kéo lọc</span>
+            </label>
+
+            <button
+              type="button"
+              onClick={() => {
+                pointerOnMapRef.current = true;
+                handleLocateMe();
+              }}
+              title="Vị trí của tôi"
+              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 px-3 text-xs font-bold text-slate-800 shadow-md backdrop-blur-xs hover:bg-teal-50 hover:text-teal-700"
+            >
+              <LocateFixed size={14} className="text-teal-700" />
+              <span>GPS</span>
+            </button>
+          </div>
+
+          {/* Card preview nổi trên mobile khi chạm marker */}
+          {mobilePreviewItem && mobileViewMode === 'MAP' && (
+            <div className="fixed inset-x-3 bottom-20 z-30 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl lg:hidden">
+              <div className="flex items-start gap-3">
+                <img
+                  src={mobilePreviewItem.coverImage || 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=400&q=70'}
+                  alt={mobilePreviewItem.title}
+                  className="h-20 w-24 shrink-0 rounded-xl object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="rounded-md bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800">
+                      {mobilePreviewItem.categoryLabel}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setMobilePreviewItem(null)}
+                      aria-label="Đóng xem trước"
+                      className="rounded-lg p-0.5 text-slate-400 hover:bg-slate-100"
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
+                  <div className="mt-1 line-clamp-1 text-xs font-extrabold text-slate-900">
+                    {mobilePreviewItem.title}
+                  </div>
+                  <div className="line-clamp-1 text-[11px] text-slate-500">
+                    {mobilePreviewItem.address || mobilePreviewItem.city}
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-teal-700">
+                      {mobilePreviewItem.price > 0
+                        ? `${formatVND(mobilePreviewItem.price)}${mobilePreviewItem.unitLabel}`
+                        : 'Liên hệ'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenDetail(mobilePreviewItem)}
+                      className="inline-flex items-center gap-0.5 rounded-xl bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white"
+                    >
+                      <span>Xem chi tiết</span>
+                      <ArrowUpRight size={12} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Bottom Sheet Bộ lọc cho Mobile */}
+      {mobileFilterSheetOpen && (
+        <div className="fixed inset-0 z-[1200] flex flex-col justify-end lg:hidden">
+          <div
+            className="absolute inset-0 bg-slate-950/55"
+            onClick={() => setMobileFilterSheetOpen(false)}
+          />
+          <div className="relative max-h-[82dvh] space-y-4 overflow-y-auto rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl">
+            <div className="mx-auto h-1.5 w-10 rounded-full bg-slate-300" />
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-extrabold text-slate-900">Bộ lọc tìm kiếm</h3>
               <button
                 type="button"
-                onClick={() => {
-                  pointerOnMapRef.current = true;
-                  const c = mapInstanceRef.current?.getCenter() || DEFAULT_MAP_CENTER;
-                  applyRadiusAtPoint(c.lat, c.lng, radiusKm);
-                }}
-                className="inline-flex items-center gap-1 rounded-full border border-teal-600/30 bg-teal-700 px-3 py-1.5 text-xs font-bold text-white shadow-md transition hover:bg-teal-800"
+                onClick={() => setMobileFilterSheetOpen(false)}
+                className="rounded-lg bg-slate-100 p-1.5 text-slate-600"
               >
-                <CircleDot size={13} />
-                <span>Vòng tròn tâm</span>
+                <X size={16} />
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <label className="flex cursor-pointer items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-md backdrop-blur-xs">
-                <input
-                  type="checkbox"
-                  checked={searchOnMove}
+            <div className="grid grid-cols-1 gap-3 text-xs">
+              <div>
+                <label className="mb-1 block font-bold text-slate-700">Khu vực</label>
+                <select
+                  value={city}
                   onChange={(e) => {
-                    const checked = e.target.checked;
-                    setSearchOnMove(checked);
-                    if (checked) {
-                      const c = mapInstanceRef.current?.getCenter() || DEFAULT_MAP_CENTER;
-                      setRadiusCircle({ lat: c.lat, lng: c.lng, radiusKm });
-                    } else {
-                      setMapFilter(null);
+                    const nextCity = e.target.value;
+                    setCity(nextCity);
+                    setDistrict('ALL');
+                    setMapFilter(null);
+                    if (nextCity !== 'ALL') {
+                      const target = resolveLocaleCoords(nextCity, allItems);
+                      if (target) setFlyTarget({ ...target, offsetY: 0 });
                     }
                   }}
-                  className="h-3.5 w-3.5 accent-teal-700"
-                />
-                <span>Tìm khi kéo</span>
-              </label>
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 font-semibold"
+                >
+                  <option value="ALL">Mọi khu vực</option>
+                  {VIETNAM_LOCALES.map((c) => (
+                    <option key={c.Code} value={c.Name}>
+                      {c.FullName}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
+              <div>
+                <label className="mb-1 block font-bold text-slate-700">Mức giá</label>
+                <select
+                  value={priceRange}
+                  onChange={(e) => setPriceRange(e.target.value)}
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 font-semibold"
+                >
+                  {MODAL_PRICE_OPTIONS.map((p) => (
+                    <option key={p.value} value={p.value}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {category !== 'RENTAL_ROOM' && (
+                <div>
+                  <label className="mb-1 block font-bold text-slate-700">Kiểu check-in</label>
+                  <select
+                    value={checkInType}
+                    onChange={(e) => setCheckInType(e.target.value)}
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 font-semibold"
+                  >
+                    {CHECKIN_FILTER_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1 block font-bold text-slate-700">Sắp xếp</label>
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 font-semibold"
+                >
+                  <option value="newest">Mới nhất</option>
+                  <option value="price-asc">Giá: Thấp → Cao</option>
+                  <option value="price-desc">Giá: Cao → Thấp</option>
+                </select>
+              </div>
+
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setOnlyVideo((v) => !v)}
+                  className={`rounded-xl border px-3 py-2 font-bold ${onlyVideo
+                    ? 'border-teal-600 bg-teal-50 text-teal-800'
+                    : 'border-slate-200 bg-white text-slate-600'
+                    }`}
+                >
+                  Có video
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOnlySaved((v) => !v)}
+                  className={`inline-flex items-center gap-1 rounded-xl border px-3 py-2 font-bold ${onlySaved
+                    ? 'border-rose-300 bg-rose-50 text-rose-600'
+                    : 'border-slate-200 bg-white text-slate-700'
+                    }`}
+                >
+                  <Heart size={13} className={onlySaved ? 'fill-rose-500 text-rose-500' : ''} />
+                  <span>Đã lưu ({savedIds.length})</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex gap-2 border-t border-slate-100 pt-3">
               <button
                 type="button"
-                onClick={() => {
-                  pointerOnMapRef.current = true;
-                  handleLocateMe();
-                }}
-                title="Vị trí của tôi"
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/95 px-3 py-1.5 text-xs font-bold text-slate-800 shadow-md backdrop-blur-xs transition hover:bg-teal-50 hover:text-teal-700"
+                onClick={resetFilters}
+                className="flex-1 rounded-xl border border-slate-200 py-2.5 text-xs font-bold text-slate-700"
               >
-                <LocateFixed size={14} className="text-teal-700" />
-                <span>GPS</span>
+                Đặt lại
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileFilterSheetOpen(false)}
+                className="flex-[2] rounded-xl bg-teal-700 py-2.5 text-xs font-extrabold text-white"
+              >
+                Xem {filteredItems.length} kết quả
               </button>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* NÚT BẢN ĐỒ / DANH SÁCH NỔI TRÊN MOBILE */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-4 lg:hidden">
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
         <div className="pointer-events-auto inline-flex items-center rounded-full border border-slate-200 bg-slate-900/95 p-1 text-white shadow-xl backdrop-blur">
           <button
             type="button"
-            onClick={() => setMobileViewMode('LIST')}
-            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition ${
-              mobileViewMode === 'LIST'
-                ? 'bg-teal-600 text-white shadow-xs'
-                : 'text-slate-300 hover:text-white'
-            }`}
+            onClick={() => {
+              setMobilePreviewItem(null);
+              setMobileViewMode('LIST');
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition ${mobileViewMode === 'LIST'
+              ? 'bg-teal-600 text-white shadow-xs'
+              : 'text-slate-300 hover:text-white'
+              }`}
           >
             <List size={14} />
             <span>Danh sách ({filteredItems.length})</span>
@@ -1404,17 +1580,17 @@ export default function QuickSearchMapModal({ isOpen, onClose, onNavigateDetail 
               pointerOnMapRef.current = true;
               setMobileViewMode('MAP');
             }}
-            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition ${
-              mobileViewMode === 'MAP'
-                ? 'bg-teal-600 text-white shadow-xs'
-                : 'text-slate-300 hover:text-white'
-            }`}
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition ${mobileViewMode === 'MAP'
+              ? 'bg-teal-600 text-white shadow-xs'
+              : 'text-slate-300 hover:text-white'
+              }`}
           >
             <MapIcon size={14} />
             <span>Bản đồ ({pinnedItems.length})</span>
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

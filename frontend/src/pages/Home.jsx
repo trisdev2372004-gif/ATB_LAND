@@ -614,10 +614,10 @@ export default function Home() {
       city === 'ALL'
         ? rawList
         : rawList.filter((loc) =>
-            [loc.Name, loc.FullName]
-              .filter(Boolean)
-              .some((n) => normalizeGeoText(n).includes(normCity))
-          );
+          [loc.Name, loc.FullName]
+            .filter(Boolean)
+            .some((n) => normalizeGeoText(n).includes(normCity))
+        );
 
     const fromLocales = matchedLocales.flatMap((loc) => {
       const subItems = Array.isArray(loc.Wards)
@@ -1042,32 +1042,32 @@ export default function Home() {
           </div>
         ))}
       </div>
-
-      <HeroSearch
-        totalListings={listings.length}
-        keyword={keyword}
-        onKeywordChange={setKeyword}
-        category={category}
-        onCategoryChange={setCategory}
-        city={city}
-        onCityChange={handleCityChange}
-        district={district}
-        onDistrictChange={setDistrict}
-        availableDistricts={availableDistricts}
-        checkInDate={checkInDate}
-        onCheckInDateChange={setCheckInDate}
-        checkOutDate={checkOutDate}
-        onCheckOutDateChange={setCheckOutDate}
-        guests={guests}
-        onGuestsChange={setGuests}
-        priceRange={priceRange}
-        onPriceRangeChange={setPriceRange}
-        selectedAmenities={selectedAmenities}
-        onToggleAmenity={toggleAmenity}
-        onResetFilters={resetAllFilters}
-        onSearchSubmit={handleSearchSubmit}
-      />
-
+      <div className="mx-auto mt-4 w-[90%] overflow-hidden rounded-3xl shadow-sm sm:mt-6 sm:rounded-[28px]">
+        <HeroSearch
+          totalListings={listings.length}
+          keyword={keyword}
+          onKeywordChange={setKeyword}
+          category={category}
+          onCategoryChange={setCategory}
+          city={city}
+          onCityChange={handleCityChange}
+          district={district}
+          onDistrictChange={setDistrict}
+          availableDistricts={availableDistricts}
+          checkInDate={checkInDate}
+          onCheckInDateChange={setCheckInDate}
+          checkOutDate={checkOutDate}
+          onCheckOutDateChange={setCheckOutDate}
+          guests={guests}
+          onGuestsChange={setGuests}
+          priceRange={priceRange}
+          onPriceRangeChange={setPriceRange}
+          selectedAmenities={selectedAmenities}
+          onToggleAmenity={toggleAmenity}
+          onResetFilters={resetAllFilters}
+          onSearchSubmit={handleSearchSubmit}
+        />
+      </div>
       <section
         id="thanh-pho-noi-bat"
         className="border-b border-slate-200 bg-white py-8 sm:py-12 lg:py-16"
@@ -1192,11 +1192,10 @@ export default function Home() {
                       key={opt.value}
                       type="button"
                       onClick={() => setMinDiscountPercent(opt.value)}
-                      className={`cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
-                        active
+                      className={`cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-bold transition ${active
                           ? 'border-rose-600 bg-rose-600 text-white'
                           : 'border-slate-200 bg-white text-slate-700 hover:border-rose-400 hover:text-rose-700'
-                      }`}
+                        }`}
                     >
                       {opt.label}
                     </button>
@@ -1280,11 +1279,10 @@ export default function Home() {
             <button
               type="button"
               onClick={() => setFlashSaleOnly((prev) => !prev)}
-              className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition sm:px-3.5 sm:text-sm ${
-                flashSaleOnly
+              className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition sm:px-3.5 sm:text-sm ${flashSaleOnly
                   ? 'border-rose-600 bg-rose-600 text-white'
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-rose-300 hover:bg-rose-50'
-              }`}
+                }`}
             >
               <span>⚡ Flash Sale</span>
             </button>
@@ -1292,11 +1290,10 @@ export default function Home() {
             <button
               type="button"
               onClick={() => setOnlySaved((prev) => !prev)}
-              className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition sm:px-3.5 sm:text-sm ${
-                onlySaved
+              className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition sm:px-3.5 sm:text-sm ${onlySaved
                   ? 'border-rose-300 bg-rose-50 text-rose-600'
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-rose-200 hover:bg-rose-50'
-              }`}
+                }`}
             >
               <svg className="h-4 w-4 shrink-0 fill-current text-rose-500" viewBox="0 0 24 24">
                 <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
@@ -1340,11 +1337,10 @@ export default function Home() {
                     key={tab.key}
                     type="button"
                     onClick={() => setStaySubType(tab.key)}
-                    className={`cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-bold transition sm:text-sm ${
-                      active
+                    className={`cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-bold transition sm:text-sm ${active
                         ? 'border-teal-600 bg-teal-600 text-white shadow-2xs'
                         : 'border-slate-200 bg-white text-slate-700 hover:border-teal-500 hover:text-teal-700'
-                    }`}
+                      }`}
                   >
                     {tab.label}
                   </button>

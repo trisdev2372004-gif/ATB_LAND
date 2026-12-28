@@ -15,6 +15,21 @@ export const userApi = {
   update(id, payload) {
     return request(`/users/${id}`, { method: 'PUT', body: payload });
   },
+  updateMe(payload) {
+    return request('/users/me', { method: 'PUT', body: payload });
+  },
+  updateMyAvatar(payload) {
+    const body =
+      typeof payload === 'string'
+        ? { avatar: payload }
+        : {
+            avatar: payload?.avatar ?? payload?.avatarUrl ?? '',
+            ...(payload?.avatarPublicId !== undefined
+              ? { avatarPublicId: payload.avatarPublicId }
+              : {}),
+          };
+    return request('/users/me/avatar', { method: 'PATCH', body });
+  },
   updateStatus(id, status) {
     return request(`/users/${id}/status`, { method: 'PATCH', body: { status } });
   },
@@ -36,6 +51,12 @@ export const userApi = {
       body: payload,
     });
   },
+  changeMyPasswordPatch(payload) {
+    return request('/users/me/change-password', {
+      method: 'PATCH',
+      body: payload,
+    });
+  },
   forgotPassword(payload) {
     return request('/users/forgot-password', {
       method: 'POST',
@@ -52,7 +73,7 @@ export const userApi = {
     return request(`/users/${id}`, { method: 'DELETE' });
   },
   getHostPromotionSummary(hostId = '') {
-  const params = hostId ? { hostId } : undefined;
-  return request('/users/host-promotion-summary', { params });
-},
+    const params = hostId ? { hostId } : undefined;
+    return request('/users/host-promotion-summary', { params });
+  },
 };

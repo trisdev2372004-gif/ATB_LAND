@@ -163,9 +163,24 @@ export async function updateUser(req, res) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng.' });
     }
 
-    const { fullName, phone, role, status, hostProfile, password } = req.body;
+    const { fullName, phone, role, status, hostProfile, password, avatar, avatarPublicId } = req.body;
     if (fullName !== undefined) user.fullName = String(fullName).trim();
     if (phone !== undefined) user.phone = String(phone).trim();
+
+    if (avatar !== undefined) {
+      const cleanAvatar = sanitizeAvatarUrl(avatar);
+      if (cleanAvatar === null) {
+        return res.status(400).json({
+          success: false,
+          message: 'URL avatar không hợp lệ (chỉ hỗ trợ http/https hoặc đường dẫn tương đối).',
+        });
+      }
+      user.avatar = cleanAvatar;
+    }
+
+    if (avatarPublicId !== undefined) {
+      user.avatarPublicId = String(avatarPublicId || '').trim();
+    }
 
     if (password !== undefined && String(password).trim() !== '') {
       if (String(password).length < MIN_PASSWORD_LENGTH) {
@@ -202,16 +217,16 @@ export async function updateUser(req, res) {
     }
 
     if (hostProfile && typeof hostProfile === 'object') {
-  const nextProfit =
-    hostProfile.defaultProfitPercent !== undefined
-      ? Math.min(200, Math.max(0, Number(hostProfile.defaultProfitPercent)))
-      : user.hostProfile?.defaultProfitPercent ?? 10;
-  user.hostProfile = {
-    ...(user.hostProfile?.toObject ? user.hostProfile.toObject() : user.hostProfile || {}),
-    ...hostProfile,
-    defaultProfitPercent: Number.isNaN(nextProfit) ? 10 : nextProfit,
-  };
-}
+      const nextProfit =
+        hostProfile.defaultProfitPercent !== undefined
+          ? Math.min(200, Math.max(0, Number(hostProfile.defaultProfitPercent)))
+          : user.hostProfile?.defaultProfitPercent ?? 10;
+      user.hostProfile = {
+        ...(user.hostProfile?.toObject ? user.hostProfile.toObject() : user.hostProfile || {}),
+        ...hostProfile,
+        defaultProfitPercent: Number.isNaN(nextProfit) ? 10 : nextProfit,
+      };
+    }
 
     await user.save();
     const updated = await User.findById(id).select(
@@ -634,5 +649,58 @@ export async function getHostPromotionSummary(req, res) {
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
+  }
+}
+function sanitizeAvatarUrl(rawUrl) {
+  const val = String(rawUrl || '').trim();
+  if (!val) return '';
+  if (/^https?:\/\//i.test(val) || val.startsWith('/')) return val;
+  return null;
+}
+
+// PATCH /api/users/me/avatar (Người dùng tự cập nhật avatar)
+export async function updateMyAvatar(req, res) {
+  try {
+    const currentId = getCurrentUserId(req);
+    if (!isValidObjectId(currentId)) {
+      return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập.' });
+    }
+
+    const rawAvatar = req.body?.avatar ?? req.body?.avatarUrl ?? '';
+    const cleanUrl = sanitizeAvatarUrl(rawAvatar);
+    if (cleanUrl === null) {
+      return res.status(400).json({
+        success: false,
+        message: 'URL avatar không hợp lệ (chỉ hỗ trợ http/https hoặc đường dẫn tương đối).',
+      });
+    }
+
+    const updateFields = {
+      avatar: cleanUrl,
+      ...(req.body?.avatarPublicId !== undefined
+        ? { avatarPublicId: String(req.body.avatarPublicId || '').trim() }
+        : {}),
+    };
+
+    const updated = await User.findByIdAndUpdate(
+      currentId,
+      { $set: updateFields },
+      { new: true }
+    ).select('-passwordHash -resetPasswordTokenHash -resetPasswordExpiresAt');
+
+    if (!updated) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản.' });
+    }
+
+    return res.json({
+      success: true,
+      message: 'Cập nhật ảnh đại diện thành công.',
+      data: updated,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || 'Lỗi cập nhật ảnh đại diện',
+    });
   }
 }

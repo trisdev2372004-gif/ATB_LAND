@@ -217,7 +217,7 @@ export default function HostOverviewPage() {
           title="Phòng trọ & Căn hộ dài hạn"
           value={loading ? '...' : data?.rentalCount}
           subtitle="Quản lý giá thuê, điện nước & lịch xem"
-          icon={<House size={20} />}
+          icon={<House size={20}  />}
         />
       </div>
     </div>
