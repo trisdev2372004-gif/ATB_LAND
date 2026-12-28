@@ -22,11 +22,7 @@ export async function getVouchers(req, res) {
     const admin = isAdmin(req);
     const filter = {};
     if (!admin) {
-      if (req.user?.userId) {
-        filter.$or = [{ assignedHostId: req.user.userId }, { ownerType: 'ADMIN', isActive: true }];
-      } else {
-        filter.isActive = true;
-      }
+      filter.assignedHostId = req.user?.userId || null;
     }
     const list = await Voucher.find(filter)
       .populate('assignedHostId', 'fullName phone')

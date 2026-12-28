@@ -89,22 +89,22 @@ function resolveCurrentGuestInfo(meRes = null, token = '') {
 
   const fullName = String(
     storedUser?.fullName ||
-      storedUser?.name ||
-      apiUser?.fullName ||
-      apiUser?.name ||
-      tokenUser?.fullName ||
-      tokenUser?.name ||
-      ''
+    storedUser?.name ||
+    apiUser?.fullName ||
+    apiUser?.name ||
+    tokenUser?.fullName ||
+    tokenUser?.name ||
+    ''
   ).trim();
 
   const phone = String(
     storedUser?.phone ||
-      storedUser?.phoneNumber ||
-      apiUser?.phone ||
-      apiUser?.phoneNumber ||
-      tokenUser?.phone ||
-      tokenUser?.phoneNumber ||
-      ''
+    storedUser?.phoneNumber ||
+    apiUser?.phone ||
+    apiUser?.phoneNumber ||
+    tokenUser?.phone ||
+    tokenUser?.phoneNumber ||
+    ''
   ).trim();
 
   const email = String(storedUser?.email || apiUser?.email || tokenUser?.email || '').trim();
@@ -376,16 +376,16 @@ function normalizeAccommodation(raw) {
     Number(accPricing.minNightlyPrice || raw.minPackagePrice || 0) ||
     (overnightPackages.length > 0
       ? Math.min(
-          ...overnightPackages
+        ...overnightPackages
+          .map((p) => (p.hasDiscount ? p.discountedPrice : p.basePrice))
+          .filter((n) => n > 0)
+      )
+      : dailyPackages.length > 0
+        ? Math.min(
+          ...dailyPackages
             .map((p) => (p.hasDiscount ? p.discountedPrice : p.basePrice))
             .filter((n) => n > 0)
         )
-      : dailyPackages.length > 0
-        ? Math.min(
-            ...dailyPackages
-              .map((p) => (p.hasDiscount ? p.discountedPrice : p.basePrice))
-              .filter((n) => n > 0)
-          )
         : 0);
 
   const firstRoom = (raw.rooms || [])[0];
@@ -396,17 +396,17 @@ function normalizeAccommodation(raw) {
   const gallery =
     visibleMedia.length > 0
       ? visibleMedia.map((m, idx) => ({
-          label: m.caption || `${raw.title} (${idx + 1})`,
-          url: m.url,
-          type: m.type || (isVideoMedia(m.url) ? 'video' : 'image'),
-        }))
+        label: m.caption || `${raw.title} (${idx + 1})`,
+        url: m.url,
+        type: m.type || (isVideoMedia(m.url) ? 'video' : 'image'),
+      }))
       : [
-          {
-            label: raw.title || 'Không gian lưu trú',
-            url: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80',
-            type: 'image',
-          },
-        ];
+        {
+          label: raw.title || 'Không gian lưu trú',
+          url: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80',
+          type: 'image',
+        },
+      ];
 
   const hostObj = typeof raw.hostId === 'object' ? raw.hostId : null;
   const hostDisplayName = hostObj
@@ -479,6 +479,7 @@ export default function AccommodationDetailPage() {
   const [photoIndex, setPhotoIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxZoomed, setLightboxZoomed] = useState(false);
+  const [mobileBookingOpen, setMobileBookingOpen] = useState(false);
 
   const [selectedRoomTypeId, setSelectedRoomTypeId] = useState('');
   const [selectedPackageId, setSelectedPackageId] = useState('');
@@ -536,6 +537,8 @@ export default function AccommodationDetailPage() {
       window.history.scrollRestoration = 'manual';
     }
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    setMobileBookingOpen(false);
+    setPickerOpen(false);
   }, [slug]);
 
   useEffect(() => {
@@ -585,6 +588,7 @@ export default function AccommodationDetailPage() {
         setLightboxOpen(false);
         setLightboxZoomed(false);
         setPickerOpen(false);
+        setMobileBookingOpen(false);
         setLastBookingCode('');
         setVoucherCode('');
         setVoucherApplied(null);
@@ -848,19 +852,19 @@ export default function AccommodationDetailPage() {
     const list =
       serverHourlyCombos.length > 0
         ? serverHourlyCombos.map((c) => ({
-            id: c.packageId,
-            name: c.name,
-            baseHours: Number(c.baseHours || 2),
-            basePrice: Number(c.customerPrice || 0),
-            extraHourPrice: Number(c.extraHourPrice || 0),
-          }))
+          id: c.packageId,
+          name: c.name,
+          baseHours: Number(c.baseHours || 2),
+          basePrice: Number(c.customerPrice || 0),
+          extraHourPrice: Number(c.extraHourPrice || 0),
+        }))
         : (activeItem.hourlyPackages || []).map((p) => ({
-            id: p.id,
-            name: p.name,
-            baseHours: Number(p.baseHours || 2),
-            basePrice: Number(p.hasDiscount ? p.discountedPrice : p.basePrice || 0),
-            extraHourPrice: Number(p.extraHourPrice || 0),
-          }));
+          id: p.id,
+          name: p.name,
+          baseHours: Number(p.baseHours || 2),
+          basePrice: Number(p.hasDiscount ? p.discountedPrice : p.basePrice || 0),
+          extraHourPrice: Number(p.extraHourPrice || 0),
+        }));
     return list.sort((a, b) => a.baseHours - b.baseHours);
   }, [activeItem, activeRoomGroup, serverHourlyCombos]);
 
@@ -1032,9 +1036,9 @@ export default function AccommodationDetailPage() {
         selectedPackage;
       const dayRate = Number(
         (dailyPkg?.hasDiscount ? dailyPkg.discountedPrice : dailyPkg?.basePrice) ||
-          activeRoomGroup?.minPrice ||
-          activeItem.price ||
-          0
+        activeRoomGroup?.minPrice ||
+        activeItem.price ||
+        0
       );
       const rawTotal = dayRate * days;
       const origTotal = Number(dailyPkg?.originalPrice || dayRate) * days;
@@ -1059,9 +1063,9 @@ export default function AccommodationDetailPage() {
         selectedPackage;
       const nightRate = Number(
         (nightPkg?.hasDiscount ? nightPkg.discountedPrice : nightPkg?.basePrice) ||
-          activeRoomGroup?.minPrice ||
-          activeItem.price ||
-          0
+        activeRoomGroup?.minPrice ||
+        activeItem.price ||
+        0
       );
       const origRate = Number(nightPkg?.originalPrice || nightRate);
       const sT = nightPkg?.overnightStartTime || activeItem.overnightCheckInTime || '19:00';
@@ -1081,9 +1085,9 @@ export default function AccommodationDetailPage() {
       baseHours: 2,
       basePrice: Number(
         (selectedPackage?.hasDiscount ? selectedPackage.discountedPrice : selectedPackage?.basePrice) ||
-          activeRoomGroup?.minPrice ||
-          activeItem.price ||
-          0
+        activeRoomGroup?.minPrice ||
+        activeItem.price ||
+        0
       ),
       extraHourPrice: Number(selectedPackage?.extraHourPrice || 0),
     };
@@ -1306,6 +1310,7 @@ export default function AccommodationDetailPage() {
         payload.voucherCode = voucherApplied.code;
       }
 
+      setMobileBookingOpen(false);
       navigate('/booking/confirm', {
         state: {
           bookingDraft: {
@@ -1377,8 +1382,7 @@ export default function AccommodationDetailPage() {
                 type="button"
                 disabled={isPastDate}
                 onClick={() => handleSelectCalendarDate(cell.dateStr)}
-                className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-sm transition ${
-                  isPastDate
+                className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-sm transition ${isPastDate
                     ? 'cursor-not-allowed text-slate-300'
                     : isStart || isEnd
                       ? 'bg-slate-900 font-bold text-white'
@@ -1387,7 +1391,7 @@ export default function AccommodationDetailPage() {
                         : cell.isWeekend
                           ? 'text-slate-400 hover:bg-slate-100'
                           : 'text-slate-800 hover:bg-slate-100'
-                }`}
+                  }`}
               >
                 {cell.day}
               </button>
@@ -1398,15 +1402,258 @@ export default function AccommodationDetailPage() {
     );
   }
 
+  function renderBookingFormBody(isMobileSheet = false) {
+    return (
+      <form onSubmit={handleBookingSubmit} className="space-y-3">
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setPickerOpen((o) => !o)}
+            className="flex w-full items-center justify-between rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-left transition hover:border-teal-600"
+          >
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-slate-500">
+                Ngày giờ nhận / trả phòng
+              </div>
+              <div className="truncate text-sm font-bold text-slate-900">{summaryHeaderText}</div>
+            </div>
+            <ChevronDown
+              size={18}
+              className={`shrink-0 text-slate-600 transition ${pickerOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          {pickerOpen && (
+            <div
+              className={`z-30 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl ${isMobileSheet
+                  ? 'mt-2 w-full'
+                  : 'mt-2 w-full lg:absolute lg:left-auto lg:right-0 lg:w-[660px]'
+                }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => shiftMonths(-1)}
+                  className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100"
+                >
+                  <ChevronLeft size={18} />
+                </button>
+                <div className="flex flex-wrap justify-center gap-1.5">
+                  {hourlyComboOptions.map((combo) => (
+                    <button
+                      key={combo.id}
+                      type="button"
+                      disabled={blockedByDaily}
+                      onClick={() => handleSelectComboQuick(combo)}
+                      className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition disabled:opacity-40 ${rentalMode === 'HOURLY' &&
+                          !isMultiDay &&
+                          matchedHourlyCombo?.id === combo.id
+                          ? 'border-slate-900 bg-slate-900 text-white'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                        }`}
+                    >
+                      {combo.name} ({formatVND(combo.basePrice)})
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={handleSelectOvernightQuick}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                  >
+                    Qua đêm ({activeItem.overnightCheckInTime}→{activeItem.overnightCheckOutTime})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSelectDailyQuick}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                  >
+                    Theo ngày
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => shiftMonths(1)}
+                  className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100"
+                >
+                  <ChevronRight size={18} />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                {renderMonthCalendar(leftYear, leftMonth, leftCells)}
+                {renderMonthCalendar(rightMonthInfo.year, rightMonthInfo.month, rightCells)}
+              </div>
+
+              {!isMultiDay && rentalMode !== 'DAILY' && (
+                <div className="space-y-2 border-t border-slate-100 pt-3">
+                  <span className="block text-xs font-bold text-slate-900">Giờ đến</span>
+                  <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
+                    {ALL_HOURS.map((slot) => {
+                      const slotH = Number(slot.split(':')[0]);
+                      const ok =
+                        !blockedByDaily &&
+                        slotH >= minCheckInHour &&
+                        availableSlots.includes(slot);
+                      const active = slot === checkInTime && ok;
+                      return (
+                        <button
+                          key={`in-${slot}`}
+                          type="button"
+                          disabled={!ok}
+                          onClick={() => handleSelectCheckInHour(slot)}
+                          className={`rounded-lg border py-1.5 text-xs font-medium ${active
+                              ? 'border-slate-900 bg-slate-900 font-bold text-white'
+                              : ok
+                                ? 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'
+                                : 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300'
+                            }`}
+                        >
+                          {slot}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <span className="block pt-2 text-xs font-bold text-slate-900">Giờ đi</span>
+                  <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
+                    {ALL_HOURS.map((slot) => {
+                      const inH = Number(checkInTime.split(':')[0]);
+                      const slotH = Number(slot.split(':')[0]);
+                      const ok =
+                        !blockedByDaily &&
+                        (rentalMode === 'OVERNIGHT' || (slotH > inH && slotH > minCheckInHour));
+                      const active = slot === checkOutTime && ok;
+                      return (
+                        <button
+                          key={`out-${slot}`}
+                          type="button"
+                          disabled={!ok}
+                          onClick={() => handleSelectCheckOutHour(slot)}
+                          className={`rounded-lg border py-1.5 text-xs font-medium ${active
+                              ? 'border-slate-900 bg-slate-900 font-bold text-white'
+                              : ok
+                                ? 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'
+                                : 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300'
+                            }`}
+                        >
+                          {slot}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end border-t border-slate-100 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setPickerOpen(false)}
+                  className="rounded-xl bg-slate-600 px-6 py-2 text-sm font-bold text-white hover:bg-slate-700"
+                >
+                  Đóng
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+            <div className="flex items-center gap-1 text-slate-500">
+              <CalendarIcon size={12} /> Ngày nhận
+            </div>
+            <div className="mt-0.5 font-bold text-slate-800">{formatShortViDate(checkInDate)}</div>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+            <div className="flex items-center gap-1 text-slate-500">
+              <Clock size={12} /> Khung giờ / Ngày trả
+            </div>
+            <div className="mt-0.5 font-bold text-slate-800">
+              {rentalMode === 'DAILY' || (displayCheckOutDate && displayCheckOutDate > checkInDate)
+                ? formatShortViDate(displayCheckOutDate)
+                : `${checkInTime} - ${checkOutTime}`}
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-3 text-xs">
+          <div className="flex gap-2">
+            <input
+              value={voucherCode}
+              onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
+              placeholder="Nhập mã voucher..."
+              className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs font-bold uppercase outline-none focus:border-teal-600"
+            />
+            {voucherApplied ? (
+              <button
+                type="button"
+                onClick={handleRemoveVoucher}
+                className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 font-bold text-rose-700 hover:bg-rose-100"
+              >
+                Gỡ
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={voucherLoading}
+                onClick={handleApplyVoucher}
+                className="rounded-lg bg-slate-900 px-3 py-2 font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                {voucherLoading ? '...' : 'Áp dụng'}
+              </button>
+            )}
+          </div>
+          {voucherError && <p className="font-semibold text-rose-600">{voucherError}</p>}
+          {voucherApplied && (
+            <div className="flex items-center justify-between font-semibold text-emerald-700">
+              <span>Mã {voucherApplied.code}</span>
+              <span>-{formatVND(voucherDiscountAmount)}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-slate-600">{estimateInfo.label}</span>
+            <strong className="text-base text-teal-700">{formatVND(finalEstimateTotal)}</strong>
+          </div>
+          {voucherDiscountAmount > 0 && (
+            <div className="mt-0.5 flex items-center justify-between text-[11px] font-semibold text-emerald-700">
+              <span>Voucher {voucherApplied.code}</span>
+              <span>-{formatVND(voucherDiscountAmount)}</span>
+            </div>
+          )}
+        </div>
+
+        <button
+          type="submit"
+          disabled={submittingBooking}
+          className="w-full rounded-xl bg-teal-700 px-4 py-3 text-sm font-extrabold text-white shadow-md transition hover:bg-teal-800 active:scale-[0.99] disabled:opacity-60"
+        >
+          {submittingBooking ? 'Đang gửi xác nhận...' : 'Xác nhận đặt ngay'}
+        </button>
+
+        {lastBookingCode && (
+          <button
+            type="button"
+            onClick={() => navigate('/bookings')}
+            className="w-full rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100"
+          >
+            Xem đơn #{lastBookingCode} tại trang Booking →
+          </button>
+        )}
+      </form>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 antialiased">
-      <div className="pointer-events-none fixed right-4 top-5 z-50 flex w-full max-w-sm flex-col gap-2">
+    <div className="min-h-screen bg-slate-50 pb-24 text-slate-800 antialiased lg:pb-0">
+      <div className="pointer-events-none fixed inset-x-3 top-4 z-50 flex flex-col gap-2 sm:inset-x-auto sm:right-4 sm:top-5 sm:w-full sm:max-w-sm">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`pointer-events-auto rounded-2xl border-l-4 bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl sm:text-sm ${
-              t.isError ? 'border-rose-500' : 'border-emerald-500'
-            }`}
+            className={`pointer-events-auto rounded-2xl border-l-4 bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl sm:text-sm ${t.isError ? 'border-rose-500' : 'border-emerald-500'
+              }`}
           >
             {t.message}
           </div>
@@ -1419,26 +1666,26 @@ export default function AccommodationDetailPage() {
           aria-modal="true"
           aria-label="Xem ảnh phóng to"
           onClick={() => setLightboxOpen(false)}
-          className="fixed inset-0 z-50 flex flex-col bg-slate-950/55 text-white backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex flex-col bg-slate-950/90 text-white backdrop-blur-xs"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-6"
+            className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5 sm:px-6 sm:py-3"
           >
             <div className="min-w-0">
               <div className="truncate text-xs font-bold text-white sm:text-sm">
                 {currentPhoto.label || activeItem?.title}
               </div>
               <div className="text-[11px] text-slate-400">
-                Ảnh {safePhotoIndex + 1} / {gallery.length}
+                {safePhotoIndex + 1} / {gallery.length}
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => setLightboxZoomed((z) => !z)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-white/20"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 text-xs font-bold text-white transition hover:bg-white/20"
               >
                 {lightboxZoomed ? <ZoomOut size={15} /> : <ZoomIn size={15} />}
                 <span className="hidden sm:inline">{lightboxZoomed ? 'Thu nhỏ' : 'Phóng to'}</span>
@@ -1447,7 +1694,7 @@ export default function AccommodationDetailPage() {
               <button
                 type="button"
                 onClick={() => setLightboxOpen(false)}
-                className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold text-white transition hover:border-rose-500 hover:bg-rose-600"
+                className="inline-flex h-9 items-center gap-1 rounded-full border border-white/15 bg-white/10 px-3 text-xs font-bold text-white transition hover:border-rose-500 hover:bg-rose-600"
               >
                 <X size={16} />
                 <span className="hidden sm:inline">Đóng</span>
@@ -1455,7 +1702,7 @@ export default function AccommodationDetailPage() {
             </div>
           </div>
 
-          <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-8">
+          <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-3 sm:p-8">
             {gallery.length > 1 && (
               <button
                 type="button"
@@ -1464,9 +1711,9 @@ export default function AccommodationDetailPage() {
                   setPhotoIndex((i) => (i - 1 + gallery.length) % gallery.length);
                   setLightboxZoomed(false);
                 }}
-                className="fixed left-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-white/15 bg-slate-900/80 p-3 text-white shadow-lg transition hover:bg-teal-600 sm:left-6"
+                className="fixed left-2 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-slate-900/85 text-white shadow-lg transition hover:bg-teal-600 sm:left-6 sm:h-11 sm:w-11"
               >
-                <ChevronLeft size={24} />
+                <ChevronLeft size={22} />
               </button>
             )}
 
@@ -1478,7 +1725,7 @@ export default function AccommodationDetailPage() {
                 autoPlay
                 playsInline
                 onClick={(e) => e.stopPropagation()}
-                className="max-h-[74vh] max-w-[92vw] rounded-xl bg-black shadow-2xl"
+                className="max-h-[70vh] max-w-[94vw] rounded-xl bg-black shadow-2xl"
               />
             ) : (
               <img
@@ -1488,11 +1735,10 @@ export default function AccommodationDetailPage() {
                   e.stopPropagation();
                   setLightboxZoomed((z) => !z);
                 }}
-                className={`select-none rounded-xl object-contain shadow-2xl transition-transform duration-300 ${
-                  lightboxZoomed
+                className={`select-none rounded-xl object-contain shadow-2xl transition-transform duration-300 ${lightboxZoomed
                     ? 'max-h-none max-w-none scale-125 cursor-zoom-out sm:scale-150'
-                    : 'max-h-[74vh] max-w-[92vw] cursor-zoom-in'
-                }`}
+                    : 'max-h-[70vh] max-w-[94vw] cursor-zoom-in'
+                  }`}
               />
             )}
 
@@ -1504,9 +1750,9 @@ export default function AccommodationDetailPage() {
                   setPhotoIndex((i) => (i + 1) % gallery.length);
                   setLightboxZoomed(false);
                 }}
-                className="fixed right-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-white/15 bg-slate-900/80 p-3 text-white shadow-lg transition hover:bg-teal-600 sm:right-6"
+                className="fixed right-2 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-slate-900/85 text-white shadow-lg transition hover:bg-teal-600 sm:right-6 sm:h-11 sm:w-11"
               >
-                <ChevronRight size={24} />
+                <ChevronRight size={22} />
               </button>
             )}
           </div>
@@ -1514,7 +1760,7 @@ export default function AccommodationDetailPage() {
           {gallery.length > 1 && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="flex shrink-0 items-center justify-center gap-2 overflow-x-auto border-t border-white/10 bg-black/50 px-4 py-3"
+              className="flex shrink-0 items-center gap-2 overflow-x-auto border-t border-white/10 bg-black/60 px-3 py-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] sm:justify-center sm:px-4 sm:py-3"
             >
               {gallery.map((g, idx) => (
                 <button
@@ -1524,11 +1770,10 @@ export default function AccommodationDetailPage() {
                     setPhotoIndex(idx);
                     setLightboxZoomed(false);
                   }}
-                  className={`h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 transition ${
-                    idx === safePhotoIndex
+                  className={`h-12 w-16 shrink-0 overflow-hidden rounded-lg border-2 transition sm:h-14 sm:w-20 ${idx === safePhotoIndex
                       ? 'scale-105 border-teal-400 opacity-100'
                       : 'border-transparent opacity-55 hover:opacity-90'
-                  }`}
+                    }`}
                 >
                   <img
                     src={g.url || activeItem?.fallbackImage}
@@ -1542,32 +1787,40 @@ export default function AccommodationDetailPage() {
         </div>
       )}
 
-      <section className="mx-auto max-w-7xl px-4 pb-12 pt-8 sm:px-6 sm:pt-10 lg:px-8">
-        <div className="rounded-3xl border border-slate-200 bg-white shadow-lg">
-          <div className="flex flex-col justify-between gap-3 rounded-t-3xl border-b border-slate-200 bg-slate-50 px-5 py-4 text-left sm:px-7 lg:flex-row lg:items-center">
-            <div>
-              <button
-                type="button"
-                onClick={() => navigate(-1)}
-                className="text-xs font-bold text-teal-700 hover:underline"
-              >
-                ← Quay lại
-              </button>
-              <h1 className="mt-0.5 text-xl font-extrabold text-slate-900 sm:text-2xl">
+      <section className="mx-auto max-w-7xl px-3 pb-10 pt-4 sm:px-6 sm:pb-12 sm:pt-8 lg:px-8">
+        <div className="rounded-3xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-col gap-3 rounded-t-3xl border-b border-slate-200 bg-slate-50 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-7 sm:py-4">
+            <div className="min-w-0">
+              <div className="flex items-center justify-between gap-2 sm:block">
+                <button
+                  type="button"
+                  onClick={() => navigate(-1)}
+                  className="inline-flex min-h-[32px] items-center text-xs font-bold text-teal-700 hover:underline"
+                >
+                  ← Quay lại
+                </button>
+                <button
+                  type="button"
+                  disabled={savingFavorite || !activeItem}
+                  onClick={handleToggleSaved}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-rose-50 hover:text-rose-600 sm:hidden"
+                >
+                  {activeItem && savedIds.includes(activeItem.id) ? '♥ Đã lưu' : '♡ Lưu'}
+                </button>
+              </div>
+              <h1 className="mt-0.5 text-lg font-extrabold leading-snug text-slate-900 sm:text-2xl">
                 {loading ? 'Đang tải chi tiết cơ sở...' : activeItem?.title || 'Không tìm thấy cơ sở'}
               </h1>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={savingFavorite || !activeItem}
-                onClick={handleToggleSaved}
-                className="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-rose-50 hover:text-rose-600"
-              >
-                {activeItem && savedIds.includes(activeItem.id) ? '♥ Đã lưu yêu thích' : '♡ Lưu yêu thích'}
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={savingFavorite || !activeItem}
+              onClick={handleToggleSaved}
+              className="hidden shrink-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-rose-50 hover:text-rose-600 sm:inline-flex"
+            >
+              {activeItem && savedIds.includes(activeItem.id) ? '♥ Đã lưu yêu thích' : '♡ Lưu yêu thích'}
+            </button>
           </div>
 
           {errorMsg ? (
@@ -1575,88 +1828,86 @@ export default function AccommodationDetailPage() {
           ) : loading || !activeItem ? (
             <div className="p-12 text-center text-sm text-slate-400">Đang tải dữ liệu...</div>
           ) : (
-            <div className="grid grid-cols-1 gap-7 p-5 sm:p-7 lg:grid-cols-12">
-              <div className="space-y-6 lg:col-span-8">
-                <div className="space-y-3">
-                  <div
-                    onClick={() => setLightboxOpen(true)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setLightboxOpen(true);
-                      }
+            <div className="grid grid-cols-1 gap-5 p-4 sm:gap-7 sm:p-7 lg:grid-cols-12">
+              <div className="min-w-0 space-y-5 sm:space-y-6 lg:col-span-8">
+                <div
+                  onClick={() => setLightboxOpen(true)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setLightboxOpen(true);
+                    }
+                  }}
+                  title="Bấm để xem ảnh phóng to"
+                  className="group relative aspect-[4/3] cursor-zoom-in overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 sm:aspect-[16/9]"
+                >
+                  {isVideoMedia(currentPhoto) ? (
+                    <video
+                      key={currentPhoto.url}
+                      src={currentPhoto.url}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      onClick={(e) => e.stopPropagation()}
+                      className="h-full w-full bg-slate-950 object-contain"
+                    />
+                  ) : (
+                    <img
+                      src={currentPhoto?.url || activeItem.fallbackImage}
+                      alt={currentPhoto?.label || activeItem.title}
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+                    />
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLightboxOpen(true);
                     }}
-                    title="Bấm để xem ảnh phóng to"
-                    className="group relative aspect-[16/9] cursor-zoom-in overflow-hidden rounded-2xl border border-slate-200 bg-slate-100"
+                    className="absolute right-2.5 top-2.5 inline-flex items-center gap-1.5 rounded-full bg-slate-950/75 px-3 py-1.5 text-xs font-bold text-white shadow-md backdrop-blur-xs transition hover:bg-teal-700 sm:right-3 sm:top-3"
                   >
-                    {isVideoMedia(currentPhoto) ? (
-                      <video
-                        key={currentPhoto.url}
-                        src={currentPhoto.url}
-                        controls
-                        playsInline
-                        preload="metadata"
-                        onClick={(e) => e.stopPropagation()}
-                        className="h-full w-full bg-slate-950 object-contain"
-                      />
-                    ) : (
-                      <img
-                        src={currentPhoto?.url || activeItem.fallbackImage}
-                        alt={currentPhoto?.label || activeItem.title}
-                        className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
-                      />
-                    )}
+                    <ZoomIn size={14} />
+                    <span>Phóng to</span>
+                  </button>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setLightboxOpen(true);
-                      }}
-                      className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-slate-950/75 px-3 py-1.5 text-xs font-bold text-white shadow-md backdrop-blur-xs transition hover:bg-teal-700"
-                    >
-                      <ZoomIn size={14} />
-                      <span>Phóng to</span>
-                    </button>
-
-                    {gallery.length > 1 && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setPhotoIndex((i) => (i - 1 + gallery.length) % gallery.length);
-                          }}
-                          className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-2.5 text-slate-800 shadow-md transition hover:bg-white"
-                        >
-                          <ChevronLeft size={20} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setPhotoIndex((i) => (i + 1) % gallery.length);
-                          }}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-2.5 text-slate-800 shadow-md transition hover:bg-white"
-                        >
-                          <ChevronRight size={20} />
-                        </button>
-                      </>
-                    )}
-                    <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex items-center justify-between">
-                      <span className="rounded-full bg-slate-950/75 px-3 py-1 text-xs font-semibold text-white">
-                        {currentPhoto?.label}
-                      </span>
-                      <span className="rounded-full bg-slate-950/75 px-3 py-1 text-xs font-bold text-white">
-                        {safePhotoIndex + 1} / {gallery.length}
-                      </span>
-                    </div>
+                  {gallery.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPhotoIndex((i) => (i - 1 + gallery.length) % gallery.length);
+                        }}
+                        className="absolute left-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow-md transition hover:bg-white sm:left-3 sm:h-10 sm:w-10"
+                      >
+                        <ChevronLeft size={19} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPhotoIndex((i) => (i + 1) % gallery.length);
+                        }}
+                        className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow-md transition hover:bg-white sm:right-3 sm:h-10 sm:w-10"
+                      >
+                        <ChevronRight size={19} />
+                      </button>
+                    </>
+                  )}
+                  <div className="pointer-events-none absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 sm:bottom-3 sm:left-3 sm:right-3">
+                    <span className="truncate rounded-full bg-slate-950/75 px-2.5 py-1 text-[11px] font-semibold text-white sm:px-3 sm:text-xs">
+                      {currentPhoto?.label}
+                    </span>
+                    <span className="shrink-0 rounded-full bg-slate-950/75 px-2.5 py-1 text-[11px] font-bold text-white sm:px-3 sm:text-xs">
+                      {safePhotoIndex + 1}/{gallery.length}
+                    </span>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-4">
+                <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 pb-3.5 sm:gap-2 sm:pb-4">
                   <span className="rounded-full bg-teal-100 px-3 py-1 text-xs font-bold text-teal-800">
                     {activeItem.categoryLabel} • {activeItem.starRating}★
                   </span>
@@ -1671,14 +1922,14 @@ export default function AccommodationDetailPage() {
                 </div>
 
                 {activeItem.roomGroups?.length > 0 && (
-                  <div className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-3.5">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <div>
-                        <h2 className="text-base font-extrabold text-slate-900">
+                        <h2 className="text-base font-extrabold text-slate-900 sm:text-lg">
                           Danh sách hạng phòng ({activeItem.roomGroups.length} hạng phòng)
                         </h2>
                         <p className="text-xs text-slate-500">
-                          Chọn hạng phòng và hình thức lưu trú (theo giờ, qua đêm, theo ngày) của từng hạng
+                          Chọn hạng phòng và hình thức lưu trú (theo giờ, qua đêm, theo ngày)
                         </p>
                       </div>
                       <span className="text-xs font-medium text-slate-500">
@@ -1695,79 +1946,102 @@ export default function AccommodationDetailPage() {
                           <div
                             key={roomGroup.id}
                             onClick={() => handleSelectRoomGroup(roomGroup)}
-                            className={`cursor-pointer overflow-hidden rounded-2xl border transition ${
-                              isRoomSelected
-                                ? 'border-teal-700 bg-white shadow-sm ring-2 ring-teal-600/25'
+                            className={`cursor-pointer overflow-hidden rounded-2xl border transition ${isRoomSelected
+                                ? 'border-teal-600 bg-white shadow-sm ring-2 ring-teal-600/20'
                                 : 'border-slate-200 bg-white hover:border-teal-400'
-                            }`}
+                              }`}
                           >
-                            <div className="flex flex-col gap-4 border-b border-slate-100 bg-slate-50/70 p-4 sm:flex-row sm:items-start">
-                              <img
-                                src={roomCover}
-                                alt={roomGroup.name}
-                                className="h-28 w-full shrink-0 rounded-xl border border-slate-200 object-cover sm:w-40"
-                              />
-                              <div className="min-w-0 flex-1 space-y-2">
-                                <div className="flex flex-wrap items-start justify-between gap-2">
-                                  <div>
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <h3 className="text-base font-extrabold text-slate-900">
+                            {/* Header + Specs gọn như ảnh */}
+                            <div className="space-y-2.5 border-b border-slate-100 bg-slate-50/70 p-3.5 sm:p-4">
+                              <div className="flex items-start gap-3 sm:gap-4">
+                                <img
+                                  src={roomCover}
+                                  alt={roomGroup.name}
+                                  className="h-20 w-28 shrink-0 rounded-xl border border-slate-200 object-cover sm:h-28 sm:w-40"
+                                />
+
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                      <h3 className="truncate text-sm font-extrabold text-slate-900 sm:text-base">
                                         {roomGroup.name}
                                       </h3>
-                                      <span className="rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-bold text-teal-800">
+                                      <span className="rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-bold text-teal-800 ring-1 ring-inset ring-teal-200/70">
                                         {roomGroup.roomTypeCodeLabel}
                                       </span>
                                     </div>
-                                    {roomGroup.description && (
-                                      <p className="mt-1 line-clamp-2 text-xs text-slate-600">
-                                        {roomGroup.description}
-                                      </p>
+
+                                    <span
+                                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold sm:px-3 sm:text-xs ${isRoomSelected
+                                          ? 'bg-teal-700 text-white'
+                                          : 'border border-slate-200 bg-white text-slate-700'
+                                        }`}
+                                    >
+                                      {isRoomSelected && <CheckCircle2 size={13} />}
+                                      {isRoomSelected ? 'Đang chọn' : 'Chọn hạng'}
+                                    </span>
+                                  </div>
+
+                                  {/* Specs hiển thị ngay trên desktop, xuống hàng đầy đủ trên mobile */}
+                                  <div className="mt-2 hidden flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-slate-600 sm:flex">
+                                    <span className="inline-flex items-center gap-1">
+                                      <Maximize2 size={13} className="text-teal-700" />
+                                      {roomGroup.area} m²
+                                    </span>
+                                    <span className="inline-flex items-center gap-1">
+                                      <Users size={13} className="text-teal-700" />
+                                      {roomGroup.maxAdults} lớn
+                                      {roomGroup.maxChildren > 0 ? `, ${roomGroup.maxChildren} nhỏ` : ''}
+                                    </span>
+                                    {roomGroup.bedType && (
+                                      <span className="inline-flex items-center gap-1">
+                                        <BedDouble size={13} className="text-teal-700" />
+                                        {roomGroup.bedType}
+                                      </span>
+                                    )}
+                                    {roomGroup.viewType && (
+                                      <span className="inline-flex items-center gap-1">
+                                        <Eye size={13} className="text-teal-700" />
+                                        {roomGroup.viewType}
+                                      </span>
                                     )}
                                   </div>
-                                  <span
-                                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
-                                      isRoomSelected
-                                        ? 'bg-teal-700 text-white'
-                                        : 'border border-slate-200 bg-white text-slate-700'
-                                    }`}
-                                  >
-                                    {isRoomSelected && <CheckCircle2 size={13} />}
-                                    {isRoomSelected ? 'Đang chọn hạng này' : 'Chọn hạng phòng'}
-                                  </span>
                                 </div>
+                              </div>
 
-                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-semibold text-slate-600">
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-slate-600 sm:hidden">
+                                <span className="inline-flex items-center gap-1">
+                                  <Maximize2 size={12} className="text-teal-700" />
+                                  {roomGroup.area} m²
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                  <Users size={12} className="text-teal-700" />
+                                  {roomGroup.maxAdults} lớn
+                                  {roomGroup.maxChildren > 0 ? `, ${roomGroup.maxChildren} nhỏ` : ''}
+                                </span>
+                                {roomGroup.bedType && (
                                   <span className="inline-flex items-center gap-1">
-                                    <Maximize2 size={13} className="text-teal-700" />
-                                    {roomGroup.area} m²
+                                    <BedDouble size={12} className="text-teal-700" />
+                                    {roomGroup.bedType}
                                   </span>
+                                )}
+                                {roomGroup.viewType && (
                                   <span className="inline-flex items-center gap-1">
-                                    <Users size={13} className="text-teal-700" />
-                                    Tối đa {roomGroup.maxAdults} người lớn
-                                    {roomGroup.maxChildren > 0 ? `, ${roomGroup.maxChildren} trẻ em` : ''}
+                                    <Eye size={12} className="text-teal-700" />
+                                    {roomGroup.viewType}
                                   </span>
-                                  {roomGroup.bedType && (
-                                    <span className="inline-flex items-center gap-1">
-                                      <BedDouble size={13} className="text-teal-700" />
-                                      {roomGroup.bedType}
-                                    </span>
-                                  )}
-                                  {roomGroup.viewType && (
-                                    <span className="inline-flex items-center gap-1">
-                                      <Eye size={13} className="text-teal-700" />
-                                      {roomGroup.viewType}
-                                    </span>
-                                  )}
-                                </div>
+                                )}
                               </div>
                             </div>
 
-                            <div className="p-4">
-                              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                            {/* Lưới gói giá: 2 cột trên mobile, 3 cột trên desktop */}
+                            <div className="p-3 sm:p-4">
+                              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
                                 {roomGroup.packages.map((pkg) => {
-                                  const isPkgSelected =
-                                    isRoomSelected && selectedPackage?.id === pkg.id;
+                                  const isPkgSelected = isRoomSelected && selectedPackage?.id === pkg.id;
                                   const shownPrice = pkg.hasDiscount ? pkg.discountedPrice : pkg.basePrice;
+                                  const cleanRoomNo = String(pkg.roomNumber || '').replace(/^(p\.|phòng)\s*/i, '');
+
                                   return (
                                     <button
                                       key={pkg.id}
@@ -1776,44 +2050,43 @@ export default function AccommodationDetailPage() {
                                         e.stopPropagation();
                                         handleSelectPackageFromGroup(roomGroup, pkg);
                                       }}
-                                      className={`flex flex-col justify-between rounded-xl border p-3 text-left transition ${
-                                        isPkgSelected
-                                          ? 'border-teal-700 bg-teal-50/50 ring-1 ring-teal-700'
-                                          : 'border-slate-200 bg-white hover:border-teal-500'
-                                      }`}
+                                      className={`flex min-w-0 flex-col justify-between rounded-xl border p-3 text-left transition ${isPkgSelected
+                                          ? 'border-teal-600 bg-white ring-2 ring-teal-600/20'
+                                          : 'border-slate-200 bg-white hover:border-teal-400'
+                                        }`}
                                     >
-                                      <div>
-                                        <div className="flex items-center justify-between gap-2">
-                                          <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                                      <div className="space-y-1.5">
+                                        <div className="flex items-center justify-between gap-1.5">
+                                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
                                             {BOOKING_MODE_LABELS[pkg.bookingMode] || pkg.bookingMode}
                                           </span>
-                                          {pkg.roomNumber && (
-                                            <span className="text-[11px] font-semibold text-slate-500">
-                                              P.{pkg.roomNumber}
+                                          {cleanRoomNo && (
+                                            <span className="shrink-0 text-[10px] font-semibold text-slate-400">
+                                              P.{cleanRoomNo}
                                             </span>
                                           )}
                                         </div>
-                                        <div className="mt-1.5 text-xs font-bold text-slate-900 sm:text-sm">
+                                        <div className="line-clamp-1 text-xs font-extrabold text-slate-900 sm:text-sm">
                                           {pkg.name}
                                         </div>
                                       </div>
 
-                                      <div className="mt-2.5 flex items-baseline justify-between border-t border-slate-100 pt-2">
-                                        <div>
-                                          <div className="text-sm font-extrabold text-red-700">
-                                            {formatVND(shownPrice)}
+                                      <div className="mt-2.5">
+                                        <div className="truncate text-xs font-extrabold text-red-700 sm:text-sm">
+                                          {formatVND(shownPrice)}
+                                          <span className="font-semibold text-red-600/90">
                                             {pkg.bookingMode === 'HOURLY'
                                               ? ` / ${pkg.baseHours}h`
                                               : pkg.bookingMode === 'DAILY'
                                                 ? ' / ngày'
                                                 : ' / đêm'}
-                                          </div>
-                                          {pkg.hasDiscount && (
-                                            <div className="text-[11px] text-slate-400 line-through">
-                                              {formatVND(pkg.originalPrice)}
-                                            </div>
-                                          )}
+                                          </span>
                                         </div>
+                                        {pkg.hasDiscount && (
+                                          <div className="truncate text-[11px] font-medium text-slate-400 line-through">
+                                            {formatVND(pkg.originalPrice)}
+                                          </div>
+                                        )}
                                       </div>
                                     </button>
                                   );
@@ -1829,10 +2102,10 @@ export default function AccommodationDetailPage() {
 
                 {activeItem.amenities?.length > 0 && (
                   <div>
-                    <h2 className="mb-2.5 text-base font-extrabold text-slate-900">
+                    <h2 className="mb-2.5 text-sm font-extrabold text-slate-900 sm:text-base">
                       Tiện ích nổi bật
                     </h2>
-                    <div className="flex flex-wrap gap-3">
+                    <div className="flex flex-wrap gap-2">
                       {activeItem.amenities.map((am) => (
                         <span
                           key={am.id}
@@ -1853,16 +2126,15 @@ export default function AccommodationDetailPage() {
                   longitude={activeItem.longitude}
                 />
 
-                {/* Mô tả không gian & vị trí */}
                 <div>
-                  <h2 className="mb-1 text-base font-extrabold text-slate-900">
+                  <h2 className="mb-1 text-sm font-extrabold text-slate-900 sm:text-base">
                     Mô tả không gian &amp; vị trí
                   </h2>
                   <p className="mb-2 text-xs font-semibold text-teal-700 sm:text-sm">
                     Địa chỉ: {activeItem.address}
                   </p>
 
-                  <details className="group mb-4">
+                  <details className="group mb-2">
                     <summary className="relative cursor-pointer list-none text-sm leading-relaxed text-slate-600 [&::-webkit-details-marker]:hidden">
                       <div className="relative">
                         <div className="line-clamp-3 whitespace-pre-line group-open:line-clamp-none">
@@ -1873,14 +2145,12 @@ export default function AccommodationDetailPage() {
                             .filter(Boolean)
                             .join('\n')}
                         </div>
-
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-14 items-end justify-center bg-gradient-to-t from-white via-white/85 to-transparent pb-0.5 group-open:hidden">
-                          <span className="pointer-events-auto rounded-full border border-dashed border-teal-700 bg-white/95 px-3 py-1 text-xs font-bold text-teal-700 shadow-xs hover:underline">
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-12 items-end justify-center bg-gradient-to-t from-white via-white/85 to-transparent pb-0.5 group-open:hidden">
+                          <span className="pointer-events-auto rounded-full border border-dashed border-teal-700 bg-white/95 px-3 py-0.5 text-xs font-bold text-teal-700 shadow-2xs hover:underline">
                             Xem thêm
                           </span>
                         </div>
                       </div>
-
                       <span className="mt-2 hidden text-xs font-bold text-teal-700 hover:underline group-open:inline-block">
                         Thu gọn
                       </span>
@@ -1889,7 +2159,8 @@ export default function AccommodationDetailPage() {
                 </div>
               </div>
 
-              <div className="lg:col-span-4 lg:sticky lg:top-24 lg:self-start">
+              {/* Desktop Sticky Booking Form */}
+              <div className="hidden min-w-0 lg:col-span-4 lg:block lg:sticky lg:top-24 lg:self-start">
                 <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-5 shadow-xs">
                   {estimateInfo.roomLabel && (
                     <div className="rounded-xl border border-teal-100 bg-teal-50/70 px-3 py-2 text-xs">
@@ -1915,246 +2186,7 @@ export default function AccommodationDetailPage() {
                     </span>
                   </div>
 
-                  <form onSubmit={handleBookingSubmit} className="space-y-3">
-                    <button
-                      type="button"
-                      onClick={() => setPickerOpen((o) => !o)}
-                      className="flex w-full items-center justify-between rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-left transition hover:border-teal-600"
-                    >
-                      <div>
-                        <div className="text-[11px] font-medium text-slate-500">
-                          Ngày giờ nhận / trả phòng
-                        </div>
-                        <div className="text-sm font-bold text-slate-900">{summaryHeaderText}</div>
-                      </div>
-                      <ChevronDown
-                        size={18}
-                        className={`text-slate-600 transition ${pickerOpen ? 'rotate-180' : ''}`}
-                      />
-                    </button>
-
-                    {pickerOpen && (
-                      <div className="z-30 w-full space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl lg:absolute lg:left-auto lg:right-0 lg:w-[660px]">
-                        <div className="flex items-center justify-between">
-                          <button
-                            type="button"
-                            onClick={() => shiftMonths(-1)}
-                            className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100"
-                          >
-                            <ChevronLeft size={18} />
-                          </button>
-                          <div className="flex flex-wrap gap-1.5">
-                            {hourlyComboOptions.map((combo) => (
-                              <button
-                                key={combo.id}
-                                type="button"
-                                disabled={blockedByDaily}
-                                onClick={() => handleSelectComboQuick(combo)}
-                                className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition disabled:opacity-40 ${
-                                  rentalMode === 'HOURLY' &&
-                                  !isMultiDay &&
-                                  matchedHourlyCombo?.id === combo.id
-                                    ? 'border-slate-900 bg-slate-900 text-white'
-                                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                                }`}
-                              >
-                                {combo.name} ({formatVND(combo.basePrice)})
-                              </button>
-                            ))}
-                            <button
-                              type="button"
-                              onClick={handleSelectOvernightQuick}
-                              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100"
-                            >
-                              Qua đêm ({activeItem.overnightCheckInTime}→{activeItem.overnightCheckOutTime})
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleSelectDailyQuick}
-                              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100"
-                            >
-                              Theo ngày
-                            </button>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => shiftMonths(1)}
-                            className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100"
-                          >
-                            <ChevronRight size={18} />
-                          </button>
-                        </div>
-
-                        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                          {renderMonthCalendar(leftYear, leftMonth, leftCells)}
-                          {renderMonthCalendar(rightMonthInfo.year, rightMonthInfo.month, rightCells)}
-                        </div>
-
-                        {!isMultiDay && rentalMode !== 'DAILY' && (
-                          <div className="space-y-2 border-t border-slate-100 pt-3">
-                            <span className="block text-xs font-bold text-slate-900">Giờ đến</span>
-                            <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
-                              {ALL_HOURS.map((slot) => {
-                                const slotH = Number(slot.split(':')[0]);
-                                const ok =
-                                  !blockedByDaily &&
-                                  slotH >= minCheckInHour &&
-                                  availableSlots.includes(slot);
-                                const active = slot === checkInTime && ok;
-                                return (
-                                  <button
-                                    key={`in-${slot}`}
-                                    type="button"
-                                    disabled={!ok}
-                                    onClick={() => handleSelectCheckInHour(slot)}
-                                    className={`rounded-lg border py-1.5 text-xs font-medium ${
-                                      active
-                                        ? 'border-slate-900 bg-slate-900 font-bold text-white'
-                                        : ok
-                                          ? 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'
-                                          : 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300'
-                                    }`}
-                                  >
-                                    {slot}
-                                  </button>
-                                );
-                              })}
-                            </div>
-
-                            <span className="block pt-2 text-xs font-bold text-slate-900">Giờ đi</span>
-                            <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
-                              {ALL_HOURS.map((slot) => {
-                                const inH = Number(checkInTime.split(':')[0]);
-                                const slotH = Number(slot.split(':')[0]);
-                                const ok =
-                                  !blockedByDaily &&
-                                  (rentalMode === 'OVERNIGHT' || (slotH > inH && slotH > minCheckInHour));
-                                const active = slot === checkOutTime && ok;
-                                return (
-                                  <button
-                                    key={`out-${slot}`}
-                                    type="button"
-                                    disabled={!ok}
-                                    onClick={() => handleSelectCheckOutHour(slot)}
-                                    className={`rounded-lg border py-1.5 text-xs font-medium ${
-                                      active
-                                        ? 'border-slate-900 bg-slate-900 font-bold text-white'
-                                        : ok
-                                          ? 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'
-                                          : 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300'
-                                    }`}
-                                  >
-                                    {slot}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="flex justify-end border-t border-slate-100 pt-3">
-                          <button
-                            type="button"
-                            onClick={() => setPickerOpen(false)}
-                            className="rounded-xl bg-slate-600 px-6 py-2 text-sm font-bold text-white hover:bg-slate-700"
-                          >
-                            Đóng
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-                        <div className="flex items-center gap-1 text-slate-500">
-                          <CalendarIcon size={12} /> Ngày nhận
-                        </div>
-                        <div className="mt-0.5 font-bold text-slate-800">
-                          {formatShortViDate(checkInDate)}
-                        </div>
-                      </div>
-                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-                        <div className="flex items-center gap-1 text-slate-500">
-                          <Clock size={12} /> Khung giờ / Ngày trả
-                        </div>
-                        <div className="mt-0.5 font-bold text-slate-800">
-                          {rentalMode === 'DAILY' ||
-                          (displayCheckOutDate && displayCheckOutDate > checkInDate)
-                            ? formatShortViDate(displayCheckOutDate)
-                            : `${checkInTime} - ${checkOutTime}`}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-3 text-xs">
-                      <div className="flex gap-2">
-                        <input
-                          value={voucherCode}
-                          onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
-                          placeholder="Nhập mã voucher..."
-                          className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs font-bold uppercase outline-none focus:border-teal-600"
-                        />
-                        {voucherApplied ? (
-                          <button
-                            type="button"
-                            onClick={handleRemoveVoucher}
-                            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 font-bold text-rose-700 hover:bg-rose-100"
-                          >
-                            Gỡ
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={voucherLoading}
-                            onClick={handleApplyVoucher}
-                            className="rounded-lg bg-slate-900 px-3 py-2 font-bold text-white hover:bg-slate-800 disabled:opacity-50"
-                          >
-                            {voucherLoading ? '...' : 'Áp dụng'}
-                          </button>
-                        )}
-                      </div>
-                      {voucherError && <p className="font-semibold text-rose-600">{voucherError}</p>}
-                      {voucherApplied && (
-                        <div className="flex items-center justify-between font-semibold text-emerald-700">
-                          <span>Mã {voucherApplied.code}</span>
-                          <span>-{formatVND(voucherDiscountAmount)}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-600">{estimateInfo.label}</span>
-                        <strong className="text-base text-teal-700">
-                          {formatVND(finalEstimateTotal)}
-                        </strong>
-                      </div>
-                      {voucherDiscountAmount > 0 && (
-                        <div className="mt-0.5 flex items-center justify-between text-[11px] font-semibold text-emerald-700">
-                          <span>Voucher {voucherApplied.code}</span>
-                          <span>-{formatVND(voucherDiscountAmount)}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={submittingBooking}
-                      className="w-full rounded-xl bg-teal-700 px-4 py-3 text-sm font-extrabold text-white shadow-md transition hover:bg-teal-800 disabled:opacity-60"
-                    >
-                      {submittingBooking ? 'Đang gửi xác nhận...' : 'Xác nhận đặt ngay'}
-                    </button>
-
-                    {lastBookingCode && (
-                      <button
-                        type="button"
-                        onClick={() => navigate('/bookings')}
-                        className="w-full rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100"
-                      >
-                        Xem đơn #{lastBookingCode} tại trang Booking →
-                      </button>
-                    )}
-                  </form>
+                  {renderBookingFormBody(false)}
                 </div>
               </div>
             </div>
@@ -2163,8 +2195,8 @@ export default function AccommodationDetailPage() {
       </section>
 
       {visibleOtherStays.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
-          <h2 className="mb-4 text-lg font-extrabold text-slate-900">
+        <section className="mx-auto max-w-7xl px-3 pb-12 sm:px-6 lg:px-8">
+          <h2 className="mb-4 text-base font-extrabold text-slate-900 sm:text-lg">
             Cơ sở lưu trú khác trên hệ thống
           </h2>
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
@@ -2192,6 +2224,86 @@ export default function AccommodationDetailPage() {
             ))}
           </div>
         </section>
+      )}
+
+      {/* Mobile Sticky Bottom Bar */}
+      {!loading && activeItem && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.08)] backdrop-blur-md lg:hidden">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-baseline gap-1">
+                <span className="truncate text-base font-extrabold text-red-700">
+                  {formatVND(finalEstimateTotal)}
+                </span>
+                <span className="truncate text-[11px] text-slate-500">
+                  • {estimateInfo.roomLabel || activeItem.categoryLabel}
+                </span>
+              </div>
+              <div className="truncate text-[11px] font-semibold text-teal-700">
+                {summaryHeaderText}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setMobileBookingOpen(true)}
+              className="shrink-0 rounded-xl bg-teal-700 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-teal-800 active:scale-[0.98]"
+            >
+              Đặt phòng ngay
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Bottom Sheet Booking */}
+      {mobileBookingOpen && activeItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Đặt phòng lưu trú"
+          className="fixed inset-0 z-50 flex flex-col justify-end lg:hidden"
+        >
+          <div
+            className="absolute inset-0 bg-slate-950/55 backdrop-blur-[1px]"
+            onClick={() => setMobileBookingOpen(false)}
+          />
+
+          <div className="relative max-h-[88dvh] overflow-y-auto rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl">
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-300" />
+
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+              <div className="min-w-0">
+                <div className="text-base font-extrabold text-slate-900">Đặt phòng lưu trú</div>
+                <div className="truncate text-xs text-slate-500">
+                  {estimateInfo.roomLabel ? `${estimateInfo.roomLabel} • ` : ''}
+                  {activeItem.title}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileBookingOpen(false)}
+                aria-label="Đóng"
+                className="rounded-lg bg-slate-100 p-1.5 text-slate-600"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="mt-3 flex items-baseline justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5">
+              <div>
+                <span className="text-lg font-extrabold text-red-700">
+                  {formatVND(finalEstimateTotal)}
+                </span>
+                <span className="ml-1.5 text-xs text-slate-500">{estimateInfo.modeLabel}</span>
+              </div>
+              <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+                Không cọc online
+              </span>
+            </div>
+
+            <div className="mt-3">{renderBookingFormBody(true)}</div>
+          </div>
+        </div>
       )}
     </div>
   );
