@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { X } from 'lucide-react';
 import { api, getAuthToken } from '../api';
 import { formatVND } from '../lib/utils';
+import ImageGallery from '../components/ui/ImageGallery';
 import AmenityIcon from '../components/ui/AmenityIcon';
 import LocationMapCard from '../components/map/LocationMapCard';
 
@@ -235,9 +236,6 @@ export default function RentalRoomDetailPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const [photoIndex, setPhotoIndex] = useState(0);
-  const [lightboxOpen, setLightboxOpen] = useState(false);
-  const [lightboxZoomed, setLightboxZoomed] = useState(false);
   const [mobileBookingOpen, setMobileBookingOpen] = useState(false);
 
   const [showAllAmenitiesMobile, setShowAllAmenitiesMobile] = useState(false);
@@ -302,9 +300,6 @@ export default function RentalRoomDetailPage() {
 
         setActiveItem(detailRaw ? normalizeRentalRoom(detailRaw) : null);
         setOtherRooms(rawList.map(normalizeRentalRoom));
-        setPhotoIndex(0);
-        setLightboxOpen(false);
-        setLightboxZoomed(false);
         window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
 
         const serverSaved =
@@ -328,38 +323,6 @@ export default function RentalRoomDetailPage() {
       cancelled = true;
     };
   }, [slug]);
-
-  const gallery = activeItem?.gallery || [];
-  const safePhotoIndex = Math.max(0, Math.min(photoIndex, Math.max(0, gallery.length - 1)));
-  const currentPhoto = gallery[safePhotoIndex] || gallery[0];
-
-  useEffect(() => {
-    if (!lightboxOpen) {
-      setLightboxZoomed(false);
-      return;
-    }
-
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        setLightboxOpen(false);
-      } else if (e.key === 'ArrowLeft' && gallery.length > 1) {
-        setPhotoIndex((i) => (i - 1 + gallery.length) % gallery.length);
-        setLightboxZoomed(false);
-      } else if (e.key === 'ArrowRight' && gallery.length > 1) {
-        setPhotoIndex((i) => (i + 1) % gallery.length);
-        setLightboxZoomed(false);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [lightboxOpen, gallery.length]);
 
   async function handleToggleSaved() {
     if (!activeItem) return;
@@ -456,151 +419,8 @@ export default function RentalRoomDetailPage() {
         ))}
       </div>
 
-      {/* Lightbox */}
-      {lightboxOpen && currentPhoto && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Xem ảnh phóng to"
-          onClick={() => setLightboxOpen(false)}
-          className="fixed inset-0 z-50 flex flex-col bg-slate-950/90 text-white backdrop-blur-xs"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5 sm:px-6 sm:py-3"
-          >
-            <div className="min-w-0">
-              <div className="truncate text-xs font-bold text-white sm:text-sm">
-                {currentPhoto.label || activeItem?.title}
-              </div>
-              <div className="text-[11px] text-slate-400">
-                {safePhotoIndex + 1} / {gallery.length}
-              </div>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-              <button
-                type="button"
-                onClick={() => setLightboxZoomed((z) => !z)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 text-xs font-bold text-white transition hover:bg-white/20"
-              >
-                {lightboxZoomed ? <ZoomOut size={15} /> : <ZoomIn size={15} />}
-                <span className="hidden sm:inline">{lightboxZoomed ? 'Thu nhỏ' : 'Phóng to'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setLightboxOpen(false)}
-                aria-label="Đóng xem ảnh"
-                className="inline-flex h-9 items-center gap-1 rounded-full border border-white/15 bg-white/10 px-3 text-xs font-bold text-white transition hover:border-rose-500 hover:bg-rose-600"
-              >
-                <X size={16} />
-                <span className="hidden sm:inline">Đóng</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-3 sm:p-8">
-            {gallery.length > 1 && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setPhotoIndex((i) => (i - 1 + gallery.length) % gallery.length);
-                  setLightboxZoomed(false);
-                }}
-                aria-label="Ảnh trước"
-                className="fixed left-2 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-slate-900/85 text-white shadow-lg transition hover:bg-teal-600 sm:left-6 sm:h-11 sm:w-11"
-              >
-                <ChevronLeft size={22} />
-              </button>
-            )}
-
-            {isVideoMedia(currentPhoto) ? (
-              <video
-                key={`lightbox-${currentPhoto.url}`}
-                src={currentPhoto.url}
-                controls
-                autoPlay
-                playsInline
-                onClick={(e) => e.stopPropagation()}
-                className="max-h-[70vh] max-w-[94vw] rounded-xl bg-black shadow-2xl"
-              />
-            ) : (
-              <img
-                src={currentPhoto.url || activeItem?.fallbackImage}
-                alt={currentPhoto.label || activeItem?.title}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLightboxZoomed((z) => !z);
-                }}
-                className={`select-none rounded-xl object-contain shadow-2xl transition-transform duration-300 ${
-                  lightboxZoomed
-                    ? 'max-h-none max-w-none scale-125 cursor-zoom-out sm:scale-150'
-                    : 'max-h-[70vh] max-w-[94vw] cursor-zoom-in'
-                }`}
-              />
-            )}
-
-            {gallery.length > 1 && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setPhotoIndex((i) => (i + 1) % gallery.length);
-                  setLightboxZoomed(false);
-                }}
-                aria-label="Ảnh tiếp theo"
-                className="fixed right-2 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-slate-900/85 text-white shadow-lg transition hover:bg-teal-600 sm:right-6 sm:h-11 sm:w-11"
-              >
-                <ChevronRight size={22} />
-              </button>
-            )}
-          </div>
-
-          {gallery.length > 1 && (
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="flex shrink-0 items-center gap-2 overflow-x-auto border-t border-white/10 bg-black/60 px-3 py-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] sm:justify-center sm:px-4 sm:py-3"
-            >
-              {gallery.map((g, idx) => (
-                <button
-                  key={`${g.url}-${idx}`}
-                  type="button"
-                  onClick={() => {
-                    setPhotoIndex(idx);
-                    setLightboxZoomed(false);
-                  }}
-                  className={`h-12 w-16 shrink-0 overflow-hidden rounded-lg border-2 transition sm:h-14 sm:w-20 ${
-                    idx === safePhotoIndex
-                      ? 'scale-105 border-teal-400 opacity-100'
-                      : 'border-transparent opacity-55 hover:opacity-90'
-                  }`}
-                >
-                  {isVideoMedia(g) ? (
-                    <video
-                      src={g.url}
-                      muted
-                      playsInline
-                      preload="metadata"
-                      className="h-full w-full bg-slate-950 object-cover"
-                    />
-                  ) : (
-                    <img
-                      src={g.url || activeItem?.fallbackImage}
-                      alt={g.label || `Ảnh ${idx + 1}`}
-                      className="h-full w-full object-cover"
-                    />
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
       {/* Nội dung chính */}
-      <section className="mx-auto max-w-7xl px-3 pb-10 pt-4 sm:px-6 sm:pb-12 sm:pt-8 lg:px-8">
+      <section className="mx-auto max-w-7xl px-3 pb-10 pt-4 sm:px-6 sm:pb-12 sm:pt-1  lg:px-8">
         <div className="rounded-3xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-col gap-3 rounded-t-3xl border-b border-slate-200 bg-slate-50 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-7 sm:py-4">
             <div className="min-w-0">
@@ -621,11 +441,6 @@ export default function RentalRoomDetailPage() {
                   {isSaved ? '♥ Đã lưu' : '♡ Lưu'}
                 </button>
               </div>
-              <h1 className="mt-0.5 text-lg font-extrabold leading-snug text-slate-900 sm:text-2xl">
-                {loading
-                  ? 'Đang tải chi tiết phòng trọ...'
-                  : activeItem?.title || 'Không tìm thấy phòng trọ'}
-              </h1>
             </div>
 
             <button
@@ -645,86 +460,15 @@ export default function RentalRoomDetailPage() {
           ) : (
             <div className="grid grid-cols-1 gap-5 p-4 sm:gap-7 sm:p-7 lg:grid-cols-12">
               <div className="min-w-0 space-y-5 sm:space-y-6 lg:col-span-8">
-                <div
-                  onClick={() => setLightboxOpen(true)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setLightboxOpen(true);
-                    }
-                  }}
-                  title="Bấm để xem ảnh phóng to"
-                  className="group relative aspect-[4/3] cursor-zoom-in overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 sm:aspect-[16/9]"
-                >
-                  {isVideoMedia(currentPhoto) ? (
-                    <video
-                      key={currentPhoto.url}
-                      src={currentPhoto.url}
-                      controls
-                      playsInline
-                      preload="metadata"
-                      onClick={(e) => e.stopPropagation()}
-                      className="h-full w-full bg-slate-950 object-contain"
-                    />
-                  ) : (
-                    <img
-                      src={currentPhoto?.url || activeItem.fallbackImage}
-                      alt={currentPhoto?.label || activeItem.title}
-                      className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
-                    />
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setLightboxOpen(true);
-                    }}
-                    className="absolute right-2.5 top-2.5 inline-flex items-center gap-1.5 rounded-full bg-slate-950/75 px-3 py-1.5 text-xs font-bold text-white shadow-md backdrop-blur-xs transition hover:bg-teal-700 sm:right-3 sm:top-3"
-                  >
-                    <ZoomIn size={14} />
-                    <span>Phóng to</span>
-                  </button>
-
-                  {gallery.length > 1 && (
-                    <>
-                      <button
-                        type="button"
-                        aria-label="Ảnh trước"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setPhotoIndex((i) => (i - 1 + gallery.length) % gallery.length);
-                        }}
-                        className="absolute left-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow-md transition hover:bg-white sm:left-3 sm:h-10 sm:w-10"
-                      >
-                        <ChevronLeft size={19} />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Ảnh tiếp theo"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setPhotoIndex((i) => (i + 1) % gallery.length);
-                        }}
-                        className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow-md transition hover:bg-white sm:right-3 sm:h-10 sm:w-10"
-                      >
-                        <ChevronRight size={19} />
-                      </button>
-                    </>
-                  )}
-
-                  <div className="pointer-events-none absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 sm:bottom-3 sm:left-3 sm:right-3">
-                    <span className="truncate rounded-full bg-slate-950/75 px-2.5 py-1 text-[11px] font-semibold text-white sm:px-3 sm:text-xs">
-                      {currentPhoto?.label}
-                    </span>
-                    <span className="shrink-0 rounded-full bg-slate-950/75 px-2.5 py-1 text-[11px] font-bold text-white sm:px-3 sm:text-xs">
-                      {safePhotoIndex + 1}/{gallery.length}
-                    </span>
-                  </div>
-                </div>
-
+                <ImageGallery
+                  key={activeItem.id}
+                  items={activeItem.gallery}
+                  title={activeItem.title}
+                  fallbackImage={activeItem.fallbackImage}
+                />
+  <h3 className="text-lg font-extrabold leading-snug text-slate-900 sm:text-2xl">
+                  {activeItem.title}
+                </h3>
                 <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 pb-3.5 sm:gap-2 sm:pb-4">
                   <span className="rounded-full bg-teal-100 px-3 py-1 text-xs font-bold text-teal-800">
                     {activeItem.categoryLabel}
@@ -738,6 +482,8 @@ export default function RentalRoomDetailPage() {
                     </span>
                   )}
                 </div>
+
+              
 
                 <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 sm:p-5">
                   <div className="text-sm font-extrabold text-slate-900">
